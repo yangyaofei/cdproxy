@@ -10,5 +10,17 @@
   "actionTitle": {
     "message": "Cdproxy Connector",
     "description": "工具栏图标悬停提示"
+  },
+  "statusDisabled": {
+    "message": "已停用",
+    "description": "用户手动停用扩展连接时的状态标签"
+  },
+  "enabledLabel": {
+    "message": "启用连接",
+    "description": "手动启停连接总开关标签"
+  },
+  "safetyGuardLabel": {
+    "message": "保护日常浏览器数据（默认拦截清 Cookie / 缓存 / WebAuthn）",
+    "description": "第一层扩展安全护栏开关标签"
   }
 }

@@ -29,19 +29,14 @@ var minValues = map[string]float64{
 	"alloc_reap_seconds":      5.0,
 }
 
-// 枚举字段合法值。
-var enumValues = map[string][]string{
-	"downstream_mode": {"chrome", "extension"},
-}
-
 // RewriteRule 上游命令改写规则。
 //
 //	Match   方法名（精确匹配；尾部 * 为前缀通配，如 "Network.*"）
-//	Action  rewrite = 对 params 做 Set/Remove 后转发；fake = 假成功不转发
+//	Action  rewrite = 对 params 做 Set/Remove 后转发；fake = 假成功不转发；deny = 拒绝转发并返回 CDP -32000 错误
 //	Set     覆盖 params 顶层键
 //	Remove  删除 params 键（支持点路径，如 "bounds.focused"）
-//	Group   规则分组标记（focus/base），仅用于预设与展示
-//	Note    人类说明（日志 delta 用）
+//	Group   规则分组标记（focus/base/safety），仅用于预设与展示
+//	Note    人类说明（日志 delta 与拒绝提示用）
 type RewriteRule struct {
 	Match  string         `json:"match"`
 	Action string         `json:"action"`
@@ -76,8 +71,8 @@ func validRewrites(list []RewriteRule) error {
 		if r.Match == "" {
 			return fmt.Errorf("rewrites[%d].match 不能为空", i)
 		}
-		if r.Action != "rewrite" && r.Action != "fake" {
-			return fmt.Errorf("rewrites[%d].action 必须是 rewrite|fake", i)
+		if r.Action != "rewrite" && r.Action != "fake" && r.Action != "deny" {
+			return fmt.Errorf("rewrites[%d].action 必须是 rewrite|fake|deny", i)
 		}
 	}
 	return nil
@@ -103,14 +98,14 @@ type Settings struct {
 	// 两条，可增删自定义）。nil（配置缺失）= 首启自动生成内置两条。
 	Endpoints []Endpoint `json:"endpoints"`
 	// ControlPort 管理面（REST/Admin 页）监听端口。变更经进程内重绑生效
-	//（监听重建，无需换进程）；会话/令牌状态全程保留。
+	// （监听重建，无需换进程）；会话/令牌状态全程保留。
 	ControlPort int `json:"control_port"`
 	// WsPort 上游 CDP WS（/cdp/<token> 与 /ext 反向入口）监听端口。
 	// 变更语义同 ControlPort：重绑监听，存量上游连接断开后由客户端
-	//（daemon/扩展）自动重连。
+	// （daemon/扩展）自动重连。
 	WsPort int `json:"ws_port"`
 	// PortsEnabled 外部端口总开关。false = 控制面与 WS 监听全部关闭
-	//（App 内嵌模式：仅 Wails 绑定可用，外部进程一律连不上）。
+	// （App 内嵌模式：仅 Wails 绑定可用，外部进程一律连不上）。
 	// 关闭时存量上游连接断开，回收宽限后清理；重新打开即恢复监听。
 	PortsEnabled bool `json:"ports_enabled"`
 	// AdminWebEnabled 是否开放浏览器版管理页（GET / 与 /static/*）。
@@ -337,11 +332,11 @@ func validEndpoints(eps []Endpoint) error {
 		s := strings.TrimSpace(ep.Session)
 		if s != "" {
 			if err := ValidSessionName(s); err != nil {
-				return fmt.Errorf("endpoints[%d].%v", i, err)
+				return fmt.Errorf("endpoints[%d].%w", i, err)
 			}
 		} else if !ep.IsBuiltin() {
 			if err := ValidSessionName(ep.Path); err != nil {
-				return fmt.Errorf("endpoints[%d].%v", i, err)
+				return fmt.Errorf("endpoints[%d].%w", i, err)
 			}
 		}
 	}
@@ -601,13 +596,13 @@ func (s *Store) Update(patch map[string]any) (Settings, error) {
 		if key == "sources" {
 			data, err := json.Marshal(value)
 			if err != nil {
-				return Settings{}, fmt.Errorf("sources 序列化失败: %v", err)
+				return Settings{}, fmt.Errorf("sources 序列化失败: %w", err)
 			}
 			// 子对象合并语义（patch）：缺省字段保持现值——与 PUT /settings
 			// 整体 patch 语义一致；只传 {token} 不会误关两个源。
 			src := current.Sources
 			if err := json.Unmarshal(data, &src); err != nil {
-				return Settings{}, fmt.Errorf("sources 解析失败: %v", err)
+				return Settings{}, fmt.Errorf("sources 解析失败: %w", err)
 			}
 			if strings.TrimSpace(src.ExtensionToken) == "" {
 				src.ExtensionToken = current.Sources.ExtensionToken // 空串=不修改
@@ -632,12 +627,12 @@ func (s *Store) Update(patch map[string]any) (Settings, error) {
 		if key == "routing" {
 			data, err := json.Marshal(value)
 			if err != nil {
-				return Settings{}, fmt.Errorf("routing 序列化失败: %v", err)
+				return Settings{}, fmt.Errorf("routing 序列化失败: %w", err)
 			}
 			// 子对象合并语义（patch）：只传 default_source 不清空 rules
 			rt := current.Routing
 			if err := json.Unmarshal(data, &rt); err != nil {
-				return Settings{}, fmt.Errorf("routing 解析失败: %v", err)
+				return Settings{}, fmt.Errorf("routing 解析失败: %w", err)
 			}
 			if !validSource(rt.DefaultSource) {
 				return Settings{}, errors.New("routing.default_source 必须是 standalone|extension")
@@ -651,11 +646,11 @@ func (s *Store) Update(patch map[string]any) (Settings, error) {
 		if key == "endpoints" {
 			data, err := json.Marshal(value)
 			if err != nil {
-				return Settings{}, fmt.Errorf("endpoints 序列化失败: %v", err)
+				return Settings{}, fmt.Errorf("endpoints 序列化失败: %w", err)
 			}
 			var eps []Endpoint
 			if err := json.Unmarshal(data, &eps); err != nil {
-				return Settings{}, fmt.Errorf("endpoints 解析失败: %v", err)
+				return Settings{}, fmt.Errorf("endpoints 解析失败: %w", err)
 			}
 			// token 不走 PUT（UI 不回显完整值）：按 path 匹配保留现有令牌，
 			// 新 path 生成新令牌——防止表单提交时误清/误换凭证。
@@ -681,11 +676,11 @@ func (s *Store) Update(patch map[string]any) (Settings, error) {
 		if key == "rewrites" {
 			data, err := json.Marshal(value)
 			if err != nil {
-				return Settings{}, fmt.Errorf("rewrites 序列化失败: %v", err)
+				return Settings{}, fmt.Errorf("rewrites 序列化失败: %w", err)
 			}
 			var rules []RewriteRule
 			if err := json.Unmarshal(data, &rules); err != nil {
-				return Settings{}, fmt.Errorf("rewrites 解析失败: %v", err)
+				return Settings{}, fmt.Errorf("rewrites 解析失败: %w", err)
 			}
 			if err := validRewrites(rules); err != nil {
 				return Settings{}, err
@@ -839,10 +834,6 @@ func clampMin(v, min float64) float64 {
 		return min
 	}
 	return v
-}
-
-func validEnum(key, value string) bool {
-	return contains(enumValues[key], value)
 }
 
 func contains(list []string, v string) bool {

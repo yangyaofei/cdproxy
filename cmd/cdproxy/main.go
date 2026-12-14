@@ -108,19 +108,25 @@ func parseServeOptions(args []string) serveOptions {
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--chrome":
-			i++; opts.chrome = argAt(args, i)
+			i++
+			opts.chrome = argAt(args, i)
 		case "--profile":
-			i++; opts.profile = argAt(args, i)
+			i++
+			opts.profile = argAt(args, i)
 		case "--cdp-port":
-			opts.cdpPort = intAt(args, i+1); i++
+			opts.cdpPort = intAt(args, i+1)
+			i++
 		case "--control-port":
-			opts.controlPort = intAt(args, i+1); i++
+			opts.controlPort = intAt(args, i+1)
+			i++
 		case "--ws-port":
-			opts.wsPort = intAt(args, i+1); i++
+			opts.wsPort = intAt(args, i+1)
+			i++
 		case "--headless":
 			opts.headless = true
 		case "--data-dir":
-			i++; opts.dataDir = argAt(args, i)
+			i++
+			opts.dataDir = argAt(args, i)
 		case "--downstream", "--ext-token":
 			// 已迁移到 settings（downstream_mode / ext_token）：仅消费参数值
 			// 兼容旧脚本，实际值以 settings/Admin 为准（见 usage）

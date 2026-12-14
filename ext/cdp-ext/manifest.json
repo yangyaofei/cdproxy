@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "en",
   "name": "__MSG_extName__",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "__MSG_extDescription__",
   "homepage_url": "https://github.com/yangyaofei/cdproxy",
   "icons": {
@@ -14,6 +14,7 @@
     "debugger",
     "tabs",
     "tabGroups",
+    "webNavigation",
     "storage",
     "alarms",
     "downloads",
@@ -21,7 +22,10 @@
     "cookies"
   ],
   "host_permissions": ["<all_urls>"],
-  "background": { "service_worker": "sw.js" },
+  "background": {
+    "service_worker": "sw.js",
+    "type": "module"
+  },
   "action": {
     "default_title": "__MSG_actionTitle__",
     "default_popup": "popup.html",

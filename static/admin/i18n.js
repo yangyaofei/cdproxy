@@ -216,9 +216,10 @@
 
       // 改写规则页
       "rules.title": "按列表顺序匹配并改写发往浏览器的 CDP 指令",
-      "rules.sub": "支持尾部 <code>*</code> 通配 · <code>rewrite</code> 修改参数后转发，<code>fake</code> 拦截并直接返回伪成功；点击任意行展开参数详情",
+      "rules.sub": "支持尾部 <code>*</code> 通配 · <code>rewrite</code> 修改参数后转发，<code>fake</code> 返回伪成功，<code>deny</code> 拒绝并返回 CDP 错误；点击任意行展开参数详情",
       "rules.preset_focus": "预设：不抢焦点",
       "rules.preset_passthrough": "预设：原生透传",
+      "rules.preset_safety": "添加安全护栏",
       "rules.add": "添加规则",
       "rules.th_match": "方法匹配",
       "rules.th_action": "处理动作",
@@ -233,6 +234,7 @@
       "rules.field_action": "执行动作",
       "rules.action_rewrite": "rewrite · 改写转发",
       "rules.action_fake": "fake · 拦截并返回成功",
+      "rules.action_deny": "deny · 拒绝并返回错误",
       "rules.field_group": "分组标识",
       "rules.field_note": "规则说明",
       "rules.note_placeholder": "简述规则用途",
@@ -242,10 +244,12 @@
       "rules.field_remove_sub": "点路径，逗号分隔",
       "rules.remove_placeholder": "如 bounds.focused",
       "rules.fake_note": "<strong>fake 拦截模式</strong>：命中后直接向调用方返回空成功 <code>{}</code>，指令不再发往真实浏览器，无需配置参数覆盖。",
+      "rules.deny_note": "<strong>deny 拒绝模式</strong>：命中后拦截指令并向调用方返回标准 CDP <code>-32000</code> 错误，指令不再发往浏览器，无需配置参数覆盖。",
       "rules.empty": "（暂无规则，可点击右上角「添加规则」或选用预设）",
       "rules.save": "保存规则",
       "rules.save_hint": "保存后立即生效并写入 <code>settings.json</code>",
       "rules.summary_fake": "拦截 · 返回伪成功",
+      "rules.summary_deny": "拒绝 · 返回错误",
       "rules.summary_empty": "点击展开编辑参数…",
       "rules.err_must_object": "须为 JSON 对象",
       "rules.err_invalid_set": "第 {idx} 条 set JSON 无效：{err}",
@@ -522,6 +526,8 @@
       "toast.json_saved": "settings.json 已保存并同步至界面表单",
       "toast.json_save_fail": "JSON 保存失败：{err}",
       "toast.rules_saved": "改写规则已保存并生效",
+      "toast.safety_added": "已追加 {n} 条安全护栏规则（请点击保存规则生效）",
+      "toast.safety_exists": "7 条安全护栏规则已全部存在",
       "toast.rules_save_fail": "保存规则失败：{err}",
       "toast.session_released": "会话 {name} 已释放",
       "toast.release_fail": "释放失败：{err}",
@@ -864,9 +870,10 @@
 
       // Rewrite Rules Page
       "rules.title": "Match and rewrite outbound CDP commands in order",
-      "rules.sub": "Supports trailing <code>*</code> wildcard · <code>rewrite</code> mutates params before forwarding, <code>fake</code> intercepts with an empty ok response; click any row to inspect",
+      "rules.sub": "Supports trailing <code>*</code> wildcard · <code>rewrite</code> mutates &amp; forwards, <code>fake</code> returns empty ok, <code>deny</code> blocks with CDP error; click any row to inspect",
       "rules.preset_focus": "Preset: Focus Guard",
       "rules.preset_passthrough": "Preset: Passthrough",
+      "rules.preset_safety": "Add Safety Guard Rules",
       "rules.add": "Add Rule",
       "rules.th_match": "Method Match",
       "rules.th_action": "Action",
@@ -881,6 +888,7 @@
       "rules.field_action": "Action",
       "rules.action_rewrite": "rewrite · Mutate & forward",
       "rules.action_fake": "fake · Intercept with fake ok",
+      "rules.action_deny": "deny · Block with CDP error",
       "rules.field_group": "Group",
       "rules.field_note": "Note",
       "rules.note_placeholder": "Brief description of rule purpose",
@@ -890,10 +898,12 @@
       "rules.field_remove_sub": "Dot paths, comma-separated",
       "rules.remove_placeholder": "e.g. bounds.focused",
       "rules.fake_note": "<strong>fake intercept mode</strong>: Immediately returns an empty success <code>{}</code> to the caller without forwarding to the browser. No param overrides needed.",
+      "rules.deny_note": "<strong>deny block mode</strong>: Rejects matching commands with a standard CDP <code>-32000</code> error without forwarding to the browser. No param overrides needed.",
       "rules.empty": "(No rules yet — click \"Add Rule\" or pick a preset above)",
       "rules.save": "Save Rules",
       "rules.save_hint": "Takes effect immediately and writes to <code>settings.json</code>",
       "rules.summary_fake": "Intercept · Fake OK",
+      "rules.summary_deny": "Blocked · CDP Error",
       "rules.summary_empty": "Click to expand and edit params…",
       "rules.err_must_object": "Must be a JSON object",
       "rules.err_invalid_set": "Rule #{idx} invalid set JSON: {err}",
@@ -1170,6 +1180,8 @@
       "toast.json_saved": "settings.json saved and synced to forms",
       "toast.json_save_fail": "Failed to save JSON: {err}",
       "toast.rules_saved": "Rewrite rules saved and applied",
+      "toast.safety_added": "Added {n} safety guard rule(s) (click Save Rules to apply)",
+      "toast.safety_exists": "All 7 safety guard rules are already present",
       "toast.rules_save_fail": "Failed to save rules: {err}",
       "toast.session_released": "Session {name} released",
       "toast.release_fail": "Failed to release session: {err}",
@@ -1317,29 +1329,27 @@
     "基座保护（全体会话共用基础设施）": "rules.note_browser_close",
   };
 
-  function normalize(lang) {
-    if (!lang) return "en";
-    return /^zh/i.test(String(lang).trim()) ? "zh" : "en";
-  }
+  const SAFETY_NOTES_EN = {
+    "禁止清空全部 Cookie（安全规则）": "Block clearing all cookies (safety rule)",
+    "禁止清空浏览器 Cookie（安全规则）": "Block clearing browser cookies (safety rule)",
+    "禁止清空浏览器缓存（安全规则）": "Block clearing browser cache (safety rule)",
+    "禁止删除 Cookie（安全规则）": "Block deleting cookies (safety rule)",
+    "禁止按站点清除存储数据（安全规则）": "Block clearing origin storage (safety rule)",
+    "禁止按存储键清除数据（安全规则）": "Block clearing storage key data (safety rule)",
+    "禁止调用 WebAuthn 凭据接口（安全规则）": "Block WebAuthn credential operations (safety rule)",
+  };
 
+  const normalize = (lang) => (lang && /^zh/i.test(String(lang).trim()) ? "zh" : "en");
   function detect() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === "zh" || saved === "en") return saved;
-    } catch (e) {}
-    const sys = (typeof navigator !== "undefined" && (navigator.language || (navigator.languages && navigator.languages[0]))) || "en";
-    return normalize(sys);
+    try { const s = localStorage.getItem(STORAGE_KEY); if (s === "zh" || s === "en") return s; } catch (e) {}
+    return normalize((typeof navigator !== "undefined" && (navigator.language || navigator.languages?.[0])) || "en");
   }
-
   function save(lang) {
     const norm = normalize(lang);
     try { localStorage.setItem(STORAGE_KEY, norm); } catch (e) {}
-    if (typeof document !== "undefined" && document.documentElement) {
-      document.documentElement.lang = norm === "zh" ? "zh-CN" : "en";
-    }
+    if (typeof document !== "undefined" && document.documentElement) document.documentElement.lang = norm === "zh" ? "zh-CN" : "en";
     return norm;
   }
-
   function t(lang, key, params) {
     const norm = lang === "en" ? "en" : "zh";
     let text = (DICT[norm] && DICT[norm][key]) || DICT.zh[key] || key;
@@ -1348,40 +1358,16 @@
     }
     return text;
   }
-
   function translateLayoutDesc(lang, entry) {
     if (!entry) return "";
     if (lang !== "en") return entry.desc || "";
     const title = String(entry.title || "");
-    if (DICT.en["layout." + title]) return DICT.en["layout." + title];
+    if (DICT.en[`layout.${title}`]) return DICT.en[`layout.${title}`];
     if (title.includes(".agent-browser/config.json")) return DICT.en["layout.ab_config"];
     if (title.includes("pointer.json") || String(entry.desc || "").includes("数据目录指针")) return DICT.en["layout.pointer"];
     return entry.desc || "";
   }
-
-  function translateConfigTitle(lang, file) {
-    if (!file) return "";
-    if (lang !== "en") return file.title || file.key || "";
-    const k = "cfg." + (file.key || "");
-    return DICT.en[k] || file.title || file.key || "";
-  }
-
-  function translateRuleNote(lang, note) {
-    if (!note) return "";
-    if (lang !== "en") return note;
-    const key = DEFAULT_NOTE_KEYS[note];
-    return key ? DICT.en[key] : note;
-  }
-
-  global.CDPROXY_I18N = {
-    STORAGE_KEY,
-    DICT,
-    normalize,
-    detect,
-    save,
-    t,
-    translateLayoutDesc,
-    translateConfigTitle,
-    translateRuleNote,
-  };
+  const translateConfigTitle = (lang, file) => (!file ? "" : lang !== "en" ? file.title || file.key || "" : DICT.en[`cfg.${file.key || ""}`] || file.title || file.key || "");
+  const translateRuleNote = (lang, note) => (!note || lang !== "en" ? note || "" : DEFAULT_NOTE_KEYS[note] ? DICT.en[DEFAULT_NOTE_KEYS[note]] : SAFETY_NOTES_EN[note] || note);
+  global.CDPROXY_I18N = { STORAGE_KEY, DICT, normalize, detect, save, t, translateLayoutDesc, translateConfigTitle, translateRuleNote };
 })(window);

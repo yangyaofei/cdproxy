@@ -312,7 +312,7 @@ func (c *Control) fetchAgentBrowserLatest(ctx context.Context) (map[string]any, 
 	if err != nil {
 		return nil, fmt.Errorf("访问 GitHub Release 失败: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	loc := resp.Header.Get("Location")
 	latest := cleanSemver(loc)
@@ -354,11 +354,11 @@ func fetchExpectedAssetSHA256(ctx context.Context, userAgent, version, assetName
 	resp, err := client.Do(req)
 	if err != nil || resp.StatusCode != http.StatusOK {
 		if resp != nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 		return ""
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return ""
@@ -407,7 +407,7 @@ func (c *Control) upgradeAgentBrowser(ctx context.Context, targetVer string) (ma
 	if err != nil {
 		return nil, fmt.Errorf("下载 agent-browser 失败: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("下载 agent-browser 返回 HTTP %d", resp.StatusCode)
 	}
@@ -425,7 +425,7 @@ func (c *Control) upgradeAgentBrowser(ctx context.Context, targetVer string) (ma
 	}
 	hasher := sha256.New()
 	if _, err := io.Copy(io.MultiWriter(f, hasher), io.LimitReader(resp.Body, 256<<20)); err != nil {
-		f.Close()
+		_ = f.Close()
 		_ = os.Remove(partPath)
 		return nil, fmt.Errorf("写入下载文件失败: %w", err)
 	}

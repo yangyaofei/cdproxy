@@ -15,7 +15,3 @@ func shutdownSignals() []os.Signal {
 func terminatePID(pid int) error {
 	return syscall.Kill(pid, syscall.SIGTERM)
 }
-
-func detachedSysProcAttr() *syscall.SysProcAttr {
-	return &syscall.SysProcAttr{Setsid: true}
-}

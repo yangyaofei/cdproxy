@@ -174,7 +174,7 @@ type PendingEntry struct {
 	UpID    int64
 	HasUpID bool
 	Tag     string
-	Method  string // 原始 CDP method（响应日志归属用）
+	Method  string              // 原始 CDP method（响应日志归属用）
 	RespCh  chan map[string]any // 非空 = 同步调用（dsCall），响应投递到此
 }
 
@@ -190,14 +190,14 @@ type DownloadTrack struct {
 type State struct {
 	mu            sync.Mutex
 	nextID        atomic.Int64
-	sessions      map[string]*Session // name → session
-	byToken       map[string]*Session // token → session
-	targetOwn     map[string]*Session // targetId → session
-	frameOwn      map[string]*Session // frameId → session（子帧下载归属反查）
-	dsSession     map[string]*Session // 下游 sessionId → session
-	sidTarget     map[string]string   // 下游 sessionId → targetId（revoke 反查）
-	pending       map[int64]PendingEntry // 下游命令 id → 关联
-	pendingGroups map[string][]string   // 组名（会话名）→ targetIds：组事实先于会话到达时的领地暂存（alloc 认领）
+	sessions      map[string]*Session       // name → session
+	byToken       map[string]*Session       // token → session
+	targetOwn     map[string]*Session       // targetId → session
+	frameOwn      map[string]*Session       // frameId → session（子帧下载归属反查）
+	dsSession     map[string]*Session       // 下游 sessionId → session
+	sidTarget     map[string]string         // 下游 sessionId → targetId（revoke 反查）
+	pending       map[int64]PendingEntry    // 下游命令 id → 关联
+	pendingGroups map[string][]string       // 组名（会话名）→ targetIds：组事实先于会话到达时的领地暂存（alloc 认领）
 	downloads     map[string]*DownloadTrack // guid → 下载归属
 }
 

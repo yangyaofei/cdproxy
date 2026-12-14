@@ -37,8 +37,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os/exec"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -338,7 +338,8 @@ func (c *Control) Handler() http.Handler {
 		key := r.PathValue("key")
 		for _, f := range c.configFiles() {
 			if f["key"] == key {
-				data, err := os.ReadFile(f["path"].(string))
+				path, _ := f["path"].(string)
+				data, err := os.ReadFile(path)
 				if err != nil {
 					writeJSON(w, http.StatusNotFound, map[string]string{"error": "文件不存在或不可读: " + err.Error()})
 					return
@@ -354,7 +355,7 @@ func (c *Control) Handler() http.Handler {
 	mux.HandleFunc("GET /sessions/{name}/logs", func(w http.ResponseWriter, r *http.Request) {
 		limit := 0
 		if v := r.URL.Query().Get("limit"); v != "" {
-			fmt.Sscanf(v, "%d", &limit)
+			_, _ = fmt.Sscanf(v, "%d", &limit)
 		}
 		name := r.PathValue("name")
 		entries := c.ilg.Ring(name, limit)
@@ -561,16 +562,12 @@ func (c *Control) configFiles() []map[string]any {
 	dataDir := filepath.Dir(c.logPath)
 	settingsPath := filepath.Join(dataDir, "settings.json")
 	extCfgPath := filepath.Join(extensionExportDir(dataDir), "runtime-config.json")
-	entries := []map[string]any{
-		{"key": "settings", "title": "cdproxy 设置", "path": settingsPath},
-		{"key": "ext-config", "title": "cdp-ext 自动配置", "path": extCfgPath},
-		{"key": "keeper-config", "title": "独立浏览器配置", "path": c.keeper.ConfigPath},
+	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	return []map[string]any{
+		{"key": "settings", "title": "cdproxy 设置", "path": settingsPath, "exists": exists(settingsPath)},
+		{"key": "ext-config", "title": "cdp-ext 自动配置", "path": extCfgPath, "exists": exists(extCfgPath)},
+		{"key": "keeper-config", "title": "独立浏览器配置", "path": c.keeper.ConfigPath, "exists": exists(c.keeper.ConfigPath)},
 	}
-	for _, e := range entries {
-		_, err := os.Stat(e["path"].(string))
-		e["exists"] = err == nil
-	}
-	return entries
 }
 
 // tailLog 读日志尾部 n 行。

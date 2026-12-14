@@ -2,67 +2,181 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title data-i18n="pageTitle">Cdproxy Connector</title>
+  <title data-i18n="pageTitle">Cdproxy Connector Settings</title>
   <link rel="stylesheet" href="config-ui.css" />
 </head>
 <body class="mode-options">
-  <div class="panel">
-    <div class="head">
+  <header class="opt-topbar">
+    <div class="opt-topbar-inner">
       <div class="brand">
         <img src="icons/icon-48.png" alt="Cdproxy" />
-        <h1>Cdproxy Connector</h1>
-        <span class="ver" id="extVersion"></span>
+        <div class="brand-text">
+          <h1>Cdproxy Connector</h1>
+          <span class="head-sub" data-i18n="settingsHeading">Settings</span>
+          <span class="ver-pill" id="extVersion"></span>
+        </div>
       </div>
       <div class="head-acts">
-        <button class="lang-btn" id="btnLang" type="button" title="中文 / English">中 / EN</button>
+        <span class="badge warn" id="statusBadge">…</span>
+        <label class="switch-wrap" for="toggleEnabled">
+          <input id="toggleEnabled" type="checkbox" checked />
+          <span class="switch-track" aria-hidden="true"></span>
+          <span class="switch-label" data-i18n="enabledLabel">Enabled</span>
+        </label>
+        <button class="sm" id="btnReconnect" type="button" data-i18n="btnReconnect">Reconnect</button>
+        <div class="lang-seg" role="group" aria-label="Language">
+          <button class="lang-opt" type="button" data-lang-btn="zh">中文</button>
+          <button class="lang-opt" type="button" data-lang-btn="en">EN</button>
+        </div>
       </div>
     </div>
+  </header>
 
-    <div class="status-bar">
-      <span class="badge warn" id="statusBadge">…</span>
-      <button class="sm" id="btnReconnect" type="button" data-i18n="btnReconnect">Reconnect</button>
-    </div>
+  <main class="opt-shell">
+    <aside class="opt-sidebar">
+      <section class="card opt-card">
+        <div class="card-title" data-i18n="overviewTitle">Overview</div>
+        <div class="kv-list">
+          <div class="kv-row kv-row-top">
+            <span class="kv-key" data-i18n="activeGroupsLabel">Active Sessions</span>
+            <div class="groups-inline" id="groupsRow"></div>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key" data-i18n="overviewPrefix">Group Prefix</span>
+            <span class="preview-pill" id="overviewPrefix">cdproxy:</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key" data-i18n="overviewPolicy">On Session End</span>
+            <span class="kv-val" id="overviewPolicy">—</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key" data-i18n="overviewGuard">Data Guard</span>
+            <span class="mini-pill ok" id="overviewGuard">—</span>
+          </div>
+        </div>
+      </section>
 
-    <div class="groups-box" id="groupsRow"></div>
+      <section class="card opt-card">
+        <div class="card-title" data-i18n="permTitle">Capabilities &amp; Permissions</div>
+        <p class="card-desc" data-i18n="permIntro">Local loopback bridge only. Permissions enable full CDP compatibility:</p>
+        <ul class="perm-list">
+          <li>
+            <strong data-i18n="permTabsTitle">Tab Groups &amp; Navigation</strong>
+            <span data-i18n="permTabsDesc">Isolate agent tabs in color-coded groups and capture popups without stealing focus.</span>
+          </li>
+          <li>
+            <strong data-i18n="permDebuggerTitle">CDP Debugger Bridge</strong>
+            <span data-i18n="permDebuggerDesc">Attach on demand to controlled tabs only; your regular tabs stay untouched.</span>
+          </li>
+          <li>
+            <strong data-i18n="permStorageTitle">Downloads, Permissions &amp; Cookies</strong>
+            <span data-i18n="permStorageDesc">Bridge Playwright downloads, site permissions, and zero-tab cookie queries.</span>
+          </li>
+        </ul>
+      </section>
+    </aside>
 
-    <div class="field">
-      <label for="relayUrl" data-i18n="labelRelayUrl">Proxy WebSocket URL</label>
-      <input id="relayUrl" placeholder="ws://127.0.0.1:9225/ext" spellcheck="false" />
-    </div>
+    <div class="opt-main">
+      <section class="card opt-card">
+        <div class="card-head">
+          <div>
+            <div class="card-title" data-i18n="sectionConnection">Connection</div>
+            <div class="card-desc" data-i18n="sectionConnectionDesc">Pair once with your local Cdproxy service; only change when port or token rotates.</div>
+          </div>
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="relayUrl" data-i18n="labelRelayUrl">Proxy WebSocket URL</label>
+            <input id="relayUrl" placeholder="ws://127.0.0.1:9225/ext" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label for="token" data-i18n="labelToken">Access Token</label>
+            <div class="input-row">
+              <input id="token" type="password" data-i18n-placeholder="tokenPlaceholder" placeholder="Paste token or full pairing URL" spellcheck="false" />
+              <button class="sm" type="button" id="btnToggleToken" data-i18n="showToken">Show</button>
+            </div>
+            <div class="hint" data-i18n="pairHint">Tip: paste a full pairing URL to fill both fields automatically.</div>
+          </div>
+        </div>
+      </section>
 
-    <div class="field">
-      <label for="token" data-i18n="labelToken">Access Token</label>
-      <div class="input-row">
-        <input id="token" type="password" data-i18n-placeholder="tokenPlaceholder" placeholder="Paste token or full pairing URL" spellcheck="false" />
-        <button class="sm" type="button" id="btnToggleToken" data-i18n="showToken">Show</button>
+      <section class="card opt-card">
+        <div class="card-head">
+          <div>
+            <div class="card-title" data-i18n="sectionSessions">Sessions &amp; Tab Groups</div>
+            <div class="card-desc" data-i18n="sectionSessionsDesc">Configure how agent tab groups are named and cleaned up after each session.</div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="groupPrefix">
+            <span data-i18n="labelGroupPrefix">Tab Group Prefix</span>
+            <span class="preview-pill" id="prefixPreview">cdproxy: research</span>
+          </label>
+          <input id="groupPrefix" placeholder="cdproxy:" spellcheck="false" />
+        </div>
+        <div class="field">
+          <div class="field-label" data-i18n="labelReleasePolicy">When a session ends</div>
+          <div class="policy-cards" role="radiogroup" aria-label="Session release policy">
+            <label class="policy-card" data-policy-card="close">
+              <input type="radio" name="releasePolicy" value="close" checked />
+              <div class="policy-card-body">
+                <div class="policy-card-title" data-i18n="policyCloseTitle">Close tabs and remove group</div>
+                <div class="policy-card-desc" data-i18n="policyCloseDesc">Clean up all tabs in the group immediately when a session ends (default).</div>
+              </div>
+            </label>
+            <label class="policy-card" data-policy-card="mark">
+              <input type="radio" name="releasePolicy" value="mark" />
+              <div class="policy-card-body">
+                <div class="policy-card-title" data-i18n="policyMarkTitle">Keep tabs, grey-mark group (· released)</div>
+                <div class="policy-card-desc" data-i18n="policyMarkDesc">Great for inspecting results; reusing the same session name automatically reclaims the group.</div>
+              </div>
+            </label>
+            <label class="policy-card" data-policy-card="keep">
+              <input type="radio" name="releasePolicy" value="keep" />
+              <div class="policy-card-body">
+                <div class="policy-card-title" data-i18n="policyKeepTitle">Keep tabs and group untouched</div>
+                <div class="policy-card-desc" data-i18n="policyKeepDesc">Leave every tab and group exactly as-is for manual management.</div>
+              </div>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card opt-card">
+        <div class="control-row">
+          <div class="control-meta">
+            <div class="card-title-row">
+              <span class="card-title" data-i18n="sectionSafety">Safety Guard</span>
+              <span class="mini-pill ok" data-i18n="recommendedBadge">Recommended</span>
+            </div>
+            <div class="card-desc" data-i18n="safetyGuardHint">Blocks destructive profile-wide commands by default so agents cannot wipe your daily browser login state.</div>
+          </div>
+          <label class="switch-wrap" for="toggleSafetyGuard">
+            <input id="toggleSafetyGuard" type="checkbox" checked />
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+        <div class="cmd-chips">
+          <code>Storage.clearCookies</code>
+          <code>Network.clearBrowserCookies</code>
+          <code>Network.clearBrowserCache</code>
+          <code>Network.deleteCookies</code>
+          <code>Storage.clearDataForOrigin</code>
+          <code>Storage.clearDataForStorageKey</code>
+          <code>WebAuthn.*</code>
+        </div>
+      </section>
+
+      <div class="save-bar">
+        <div class="save-bar-acts">
+          <button class="primary" id="btnSave" type="button" data-i18n="saveButton">Save &amp; Connect</button>
+          <button id="btnSyncBundled" type="button" style="display:none" data-i18n="syncBundledButton">Load App Defaults</button>
+        </div>
+        <div class="notice" id="notice"></div>
       </div>
-      <div class="hint" data-i18n="pairHint">Tip: paste a full pairing URL to fill both fields automatically.</div>
     </div>
+  </main>
 
-    <div class="field">
-      <label for="groupPrefix">
-        <span data-i18n="labelGroupPrefix">Tab Group Prefix</span>
-        <span class="preview-pill" id="prefixPreview">cdproxy: research</span>
-      </label>
-      <input id="groupPrefix" placeholder="cdproxy:" spellcheck="false" />
-    </div>
-
-    <div class="field">
-      <label for="releasePolicy" data-i18n="labelReleasePolicy">When a session ends</label>
-      <select id="releasePolicy">
-        <option value="close" data-i18n="policyClose">Close tabs and remove group (default)</option>
-        <option value="mark" data-i18n="policyMark">Keep tabs, grey-mark group (· released)</option>
-        <option value="keep" data-i18n="policyKeep">Keep tabs and group untouched</option>
-      </select>
-    </div>
-
-    <div class="actions">
-      <button class="primary" id="btnSave" type="button" data-i18n="saveButton">Save &amp; Connect</button>
-      <button id="btnSyncBundled" type="button" style="display:none" data-i18n="syncBundledButton">Load App Defaults</button>
-    </div>
-
-    <div class="notice" id="notice"></div>
-  </div>
   <script src="config-ui.js"></script>
 </body>
 </html>

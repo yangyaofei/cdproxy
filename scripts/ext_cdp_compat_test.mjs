@@ -2,7 +2,7 @@
 // ext_cdp_compat_test.mjs — cdp-ext + proxy 完整 CDP 协议兼容回归套件（19 项）：
 //   1-3)  同源/跨源/domcontentloaded 下 page.goBack & goForward（BFCache 往返缓存恢复）
 //   4-6)  <a target="_blank"> / window.open('_blank') / 独立 popup 窗口（context page + page popup 事件与 openerId）
-//   7-9)  context.cookies / addCookies / clearCookies（已附着 tab 原生 Storage.*Cookies）
+//   7-9)  context.cookies / addCookies / clearCookies（默认受 Layer-1 安全护栏拦截，可选关闭放行）
 //   10)   跨源 OOPIF <iframe> 子会话附着与定位
 //   11)   Web Worker 子会话执行（验证子会话不因 waitForDebuggerOnStart 挂死）
 //   12)   page.setViewportSize
@@ -16,6 +16,7 @@
 //
 // 前置：extension 模式测试服务运行中（EXT_CONTROL，默认 http://127.0.0.1:9234）+ cdp-ext 已回连。
 // 依赖：playwright-core（优先全局解析，回落 var/pwtest/node_modules/playwright-core）。
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -35,6 +36,7 @@ try {
 
 const CONTROL = process.env.EXT_CONTROL || "http://127.0.0.1:9234";
 const ALLOC_TOKEN = process.env.ALLOC_TOKEN || "";
+const CHROME_CDP = process.env.EXT_CHROME_CDP || "";
 
 const authHeaders = ALLOC_TOKEN ? { Authorization: `Bearer ${ALLOC_TOKEN}` } : {};
 let tok = ALLOC_TOKEN;
@@ -234,11 +236,36 @@ try {
     return `added_by_pw=${found.value}`;
   });
 
-  await run("9. context.clearCookies() 清空并验证", async () => {
-    await ctx.clearCookies();
-    const cs = await ctx.cookies(`http://127.0.0.1:${P1}`);
-    if (cs.length !== 0) throw new Error(`expected 0 cookies after clear, got ${cs.length}`);
-    return "cleared=0";
+  await run("9. context.clearCookies() 默认安全护栏拦截（关闭护栏后可清空）", async () => {
+    let blockedErr = null;
+    try {
+      await ctx.clearCookies();
+    } catch (e) {
+      blockedErr = e;
+    }
+    if (!blockedErr || !String(blockedErr.message || blockedErr).includes("Blocked by cdproxy extension safety guard")) {
+      throw new Error(`expected safety guard block, got: ${blockedErr}`);
+    }
+    const kept = await ctx.cookies(`http://127.0.0.1:${P1}`);
+    if (!kept.find((c) => c.name === "added_by_pw")) {
+      throw new Error("cookie should remain intact when safety guard blocks clearCookies");
+    }
+    if (!CHROME_CDP) return "blocked=ok kept=ok";
+    const swEval = (expr) =>
+      execFileSync(process.execPath, [path.join(__dirname, "sw_eval.mjs"), CHROME_CDP, "sw.js", expr], {
+        encoding: "utf8",
+      });
+    try {
+      swEval("chrome.storage.local.set({ safetyGuard: false })");
+      await new Promise((r) => setTimeout(r, 150));
+      await ctx.clearCookies();
+      const cs = await ctx.cookies(`http://127.0.0.1:${P1}`);
+      if (cs.length !== 0) throw new Error(`expected 0 cookies after opt-out clear, got ${cs.length}`);
+      return "blocked=ok optOutCleared=0";
+    } finally {
+      swEval("chrome.storage.local.set({ safetyGuard: true })");
+      await new Promise((r) => setTimeout(r, 150));
+    }
   });
 
   await run("10. 跨源 OOPIF <iframe> 定位与文本读取", async () => {

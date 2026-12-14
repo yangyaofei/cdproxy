@@ -39,17 +39,17 @@ type Options struct {
 // Core 引擎实例。
 type Core struct {
 	onUIState func() // 宿主注入：状态变化回调（App 事件推送）
-	opts   Options
-	logger *slog.Logger
+	opts      Options
+	logger    *slog.Logger
 
-	store  *settings.Store
-	ilg    *interlog.Log
-	kcfg   keeper.Config
-	proxy  *proxy.Proxy
-	ctl    *control.Control
+	store      *settings.Store
+	ilg        *interlog.Log
+	kcfg       keeper.Config
+	proxy      *proxy.Proxy
+	ctl        *control.Control
 	ctlHandler http.Handler
-	ctlSrv *http.Server
-	logPath string
+	ctlSrv     *http.Server
+	logPath    string
 
 	mu sync.Mutex
 }
@@ -150,16 +150,15 @@ func (c *Core) Start() error {
 	c.ctlHandler = nil // 引擎重建后旧 handler 失效，惰性重建
 	c.ctl.EnsureExtensionReady()
 
-	if err := c.proxy.Start(); err != nil {
-		return err
-	}
 	s := c.store.Get()
 	if !s.PortsEnabled {
-		// App 内嵌模式：Start 会绑监听+保活，这里即刻摘掉监听（窗口期
-		// 微秒级；保活与状态机照常运行）
-		c.proxy.StopListener()
+		// App 内嵌模式：不绑定外部 TCP 监听，仅启动保活与内部状态机（消除瞬时绑定-关闭竞态）。
+		c.proxy.StartWithoutListener()
 		c.logger.Info("外部端口停用（App 内嵌模式）")
 		return nil
+	}
+	if err := c.proxy.Start(); err != nil {
+		return err
 	}
 	controlPort, _ := c.effectivePorts()
 	srv, err := control.StartControl(fmt.Sprintf("127.0.0.1:%d", controlPort), c.ctl.Handler(), c.logger)

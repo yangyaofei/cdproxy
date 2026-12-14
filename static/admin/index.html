@@ -579,7 +579,7 @@
                             <span class="idchip" x-show="e.ds_id !== undefined" x-text="'ds#' + e.ds_id"></span>
                           </td>
                           <td>
-                            <span class="badge" :class="e.action" x-text="e.action || ''"></span>
+                            <span class="badge" :class="e.action === 'safety-guard' ? 'safety-guard err-b' : e.action" x-text="e.action || ''"></span>
                             <span class="badge err-b" x-show="e.status === 'error'" x-text="e.status"></span>
                             <span class="badge ok-b" x-show="e.status === 'ok'" x-text="e.status"></span>
                           </td>
@@ -621,6 +621,7 @@
                   <button :class="isPresetActive('focus') ? 'on' : ''" @click="applyPreset('focus')" x-text="t('rules.preset_focus')"></button>
                   <button :class="isPresetActive('passthrough') ? 'on' : ''" @click="applyPreset('passthrough')" x-text="t('rules.preset_passthrough')"></button>
                 </div>
+                <button class="sm" @click="addSafetyRules()" x-text="t('rules.preset_safety')"></button>
                 <button class="sm" @click="addRule()">
                   <svg class="ic-sm"><use href="#i-plus"/></svg>
                   <span x-text="t('rules.add')"></span>
@@ -638,9 +639,10 @@
                     <tr class="main-line">
                       <td class="mono"><input x-model="r.match" @input="rulesError = ''" :placeholder="t('rules.match_placeholder')" class="mono"></td>
                       <td>
-                        <select x-model="r.action" :class="'action-' + r.action">
+                        <select x-model="r.action" :class="'action-' + r.action" :style="r.action === 'deny' ? 'color:var(--bad-fg);background-color:var(--bad-bg);border-color:var(--bad-bd);font-weight:550' : ''">
                           <option value="rewrite">rewrite</option>
                           <option value="fake">fake</option>
+                          <option value="deny">deny</option>
                         </select>
                       </td>
                       <td class="sum-col" @click="toggleRule(i)">
@@ -671,12 +673,13 @@
                               <div class="seg">
                                 <button :class="r.action === 'rewrite' ? 'on' : ''" @click="r.action = 'rewrite'" x-text="t('rules.action_rewrite')"></button>
                                 <button :class="r.action === 'fake' ? 'on' : ''" @click="r.action = 'fake'" x-text="t('rules.action_fake')"></button>
+                                <button :class="r.action === 'deny' ? 'on' : ''" @click="r.action = 'deny'" x-text="t('rules.action_deny')"></button>
                               </div>
                             </div>
                             <div style="display:grid;grid-template-columns:120px 1fr;gap:10px">
                               <div class="rule-field" style="margin:0">
                                 <label x-text="t('rules.field_group')"></label>
-                                <input x-model="r.group" placeholder="focus / base" class="mono">
+                                <input x-model="r.group" placeholder="focus / base / safety" class="mono">
                               </div>
                               <div class="rule-field" style="margin:0">
                                 <label x-text="t('rules.field_note')"></label>
@@ -692,27 +695,19 @@
                                   <div class="code-editor-box" :class="ruleSetErrors[i] ? 'is-invalid' : ''">
                                     <div class="code-editor-stage">
                                       <pre class="code-highlight mono" aria-hidden="true" x-html="highlightJson(ruleSetText(i))"></pre>
-                                      <textarea class="code-input mono"
-                                                rows="4"
-                                                :value="ruleSetText(i)"
-                                                @input="onRuleSetText(i, $event.target.value)"
-                                                @blur="formatRuleSet(i)"
-                                                spellcheck="false"
-                                                placeholder='{"background": true}'></textarea>
+                                      <textarea class="code-input mono" rows="4" :value="ruleSetText(i)" @input="onRuleSetText(i, $event.target.value)" @blur="formatRuleSet(i)" spellcheck="false" placeholder='{"background": true}'></textarea>
                                     </div>
                                   </div>
                                   <span class="err-text" x-show="ruleSetErrors[i]" x-text="ruleSetErrors[i]"></span>
                                 </div>
                                 <div class="rule-field">
                                   <label><span x-text="t('rules.field_remove')"></span><span class="label-sub" x-text="t('rules.field_remove_sub')"></span></label>
-                                  <input :value="(r.remove || []).join(', ')"
-                                         @change="r.remove = $event.target.value.split(',').map(s => s.trim()).filter(Boolean)"
-                                         :placeholder="t('rules.remove_placeholder')" class="mono">
+                                  <input :value="(r.remove || []).join(', ')" @change="r.remove = $event.target.value.split(',').map(s => s.trim()).filter(Boolean)" :placeholder="t('rules.remove_placeholder')" class="mono">
                                 </div>
                               </div>
                             </template>
-                            <template x-if="r.action === 'fake'">
-                              <div class="fake-note-box" x-html="t('rules.fake_note')"></div>
+                            <template x-if="r.action !== 'rewrite'">
+                              <div class="fake-note-box" x-html="t(r.action === 'deny' ? 'rules.deny_note' : 'rules.fake_note')"></div>
                             </template>
                           </div>
                         </div>

@@ -25,6 +25,16 @@ function defaultRewrites(lang) {
     { match: "Browser.close", action: "fake", set: {}, remove: [], group: "base", note: tr(L, "rules.note_browser_close") },
   ];
 }
+function safetyDenyRules(lang) {
+  const L = lang || "zh";
+  const specs = [
+    ["Storage.clearCookies", "禁止清空全部 Cookie（安全规则）"], ["Network.clearBrowserCookies", "禁止清空浏览器 Cookie（安全规则）"],
+    ["Network.clearBrowserCache", "禁止清空浏览器缓存（安全规则）"], ["Network.deleteCookies", "禁止删除 Cookie（安全规则）"],
+    ["Storage.clearDataForOrigin", "禁止按站点清除存储数据（安全规则）"], ["Storage.clearDataForStorageKey", "禁止按存储键清除数据（安全规则）"],
+    ["WebAuthn.*", "禁止调用 WebAuthn 凭据接口（安全规则）"],
+  ];
+  return specs.map(([match, note]) => ({ match, action: "deny", set: {}, remove: [], group: "safety", note: window.CDPROXY_I18N ? window.CDPROXY_I18N.translateRuleNote(L, note) : note }));
+}
 
 /* ── JSON 树查看器（无依赖，<details> 原生折叠）── */
 function esc(s) {
@@ -72,8 +82,7 @@ function highlightJson(src) {
   const re = /("(?:\\u[\da-fA-F]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?|[{}\[\]:,])/g;
   let out = "";
   let last = 0;
-  let m;
-  while ((m = re.exec(s)) !== null) {
+  for (let m = re.exec(s); m !== null; m = re.exec(s)) {
     if (m.index > last) out += esc(s.slice(last, m.index));
     const tok = m[0];
     if (tok[0] === '"') {
@@ -114,8 +123,7 @@ function highlightSlogAttrs(rest) {
   const re = /([a-zA-Z0-9_.-]+)=("(?:[^"\\]|\\.)*"|\S+)/g;
   const parts = [];
   let last = 0;
-  let m;
-  while ((m = re.exec(rest)) !== null) {
+  for (let m = re.exec(rest); m !== null; m = re.exec(rest)) {
     if (m.index > last) {
       const gap = rest.slice(last, m.index).trim();
       if (gap) parts.push(`<span class="hint">${esc(gap)}</span>`);
@@ -1988,13 +1996,19 @@ function admin() {
         this.ruleSetDrafts = { ...this.ruleSetDrafts, [i]: JSON.stringify(this.rules[i].set || {}, null, 2) };
       }
     },
+    clearRuleDrafts() { this.expandedRules = {}; this.ruleSetDrafts = {}; this.ruleSetErrors = {}; this.rulesError = ""; },
     applyPreset(kind) {
       const defaults = defaultRewrites(this.lang);
       this.rules = JSON.parse(JSON.stringify(kind === "focus" ? defaults : defaults.filter(r => r.group === "base")));
-      this.expandedRules = {};
-      this.ruleSetDrafts = {};
-      this.ruleSetErrors = {};
+      this.clearRuleDrafts();
+    },
+    addSafetyRules() {
+      const existing = new Set(this.rules.filter(r => r.action === "deny").map(r => (r.match || "").trim()));
+      const toAdd = safetyDenyRules(this.lang).filter(r => !existing.has(r.match));
+      if (!toAdd.length) { this.toast(this.t("toast.safety_exists"), "info"); return; }
+      this.rules = [...this.rules, ...toAdd];
       this.rulesError = "";
+      this.toast(this.t("toast.safety_added", { n: toAdd.length }), "ok");
     },
     addRule() {
       this.rules.push({ match: "", action: "rewrite", set: {}, remove: [], group: "", note: "" });
@@ -2008,10 +2022,7 @@ function admin() {
     },
     delRule(i) {
       this.rules.splice(i, 1);
-      this.expandedRules = {};
-      this.ruleSetDrafts = {};
-      this.ruleSetErrors = {};
-      this.rulesError = "";
+      this.clearRuleDrafts();
     },
     moveRule(i, delta) {
       const j = i + delta;
@@ -2020,21 +2031,15 @@ function admin() {
       [arr[i], arr[j]] = [arr[j], arr[i]];
       this.rules = arr;
       this.expandedRules = { [j]: !!this.expandedRules[i] };
-      this.ruleSetDrafts = {};
-      this.ruleSetErrors = {};
+      this.ruleSetDrafts = {}; this.ruleSetErrors = {};
     },
     async resetRules() {
       try {
         const cur = await this.api("GET", "/settings");
         this.rules = JSON.parse(JSON.stringify(cur.rewrites || []));
         this.savedRulesJson = stableRulesKey(this.rules);
-        this.expandedRules = {};
-        this.ruleSetDrafts = {};
-        this.ruleSetErrors = {};
-        this.rulesError = "";
-      } catch (err) {
-        this.rulesError = err.message;
-      }
+        this.clearRuleDrafts();
+      } catch (err) { this.rulesError = err.message; }
     },
     ruleSetText(i) {
       if (this.ruleSetDrafts[i] !== undefined) return this.ruleSetDrafts[i];
@@ -2067,6 +2072,8 @@ function admin() {
       const parts = [];
       if (r.action === "fake") {
         parts.push(`<span class="rs-tok warn">${esc(this.t("rules.summary_fake"))}</span>`);
+      } else if (r.action === "deny") {
+        parts.push(`<span class="rs-tok rm">${esc(this.t("rules.summary_deny"))}</span>`);
       } else {
         const setObj = r.set || {};
         for (const k of Object.keys(setObj)) {
@@ -2095,18 +2102,8 @@ function admin() {
       }
       const payload = [];
       for (const r of this.rules) {
-        if (!r.match || !r.match.trim()) {
-          this.rulesError = this.t("rules.err_empty_match");
-          return;
-        }
-        payload.push({
-          match: r.match.trim(),
-          action: r.action || "rewrite",
-          set: r.set || {},
-          remove: r.remove || [],
-          group: (r.group || "").trim(),
-          note: (r.note || "").trim(),
-        });
+        if (!r.match || !r.match.trim()) { this.rulesError = this.t("rules.err_empty_match"); return; }
+        payload.push({ match: r.match.trim(), action: r.action || "rewrite", set: r.set || {}, remove: r.remove || [], group: (r.group || "").trim(), note: (r.note || "").trim() });
       }
       this.saving = { ...this.saving, rules: true };
       try {

@@ -48,7 +48,7 @@
 | 把网页在**两个分组之间拖动** | 把这张网页直接转交给另一个 AI 会话 |
 | **折叠 / 展开**分组 | 只是界面收纳，不影响 AI 在后台继续工作 |
 
-点击 Chrome 工具栏上的 `cdproxy` 图标即可直接打开状态与设置弹窗，随时查看实时连接状态、修改分组前缀，或自由选择任务结束后的收尾方式：
+点击 Chrome 工具栏上的 `cdproxy` 图标即可直接打开状态与设置弹窗，随时切换 **手动总开关（启用 / 停用）**（停用后会立刻断开 WebSocket、解除当前调试附着、停止后台重连并在图标显示灰色 `OFF` 徽标），查看实时连接状态、修改分组前缀、开关安全护栏，或自由选择任务结束后的收尾方式：
 - **自动关闭**（默认）：关闭该组内的标签页并移除分组；
 - **标灰保留**：给分组打上 `· released` 灰色标记并保留网页，下次同名会话回来会自动重新接管整组；
 - **原样保留**：只解除会话关联，分组和网页保持不动。
@@ -157,7 +157,7 @@ const browser = await puppeteer.connect({
 
 - **概览**：一眼看清独立浏览器与日常 Chrome 扩展的连接状态、快速切换默认模式、一键复制连接地址。
 - **会话**：查看当前所有正在运行的 AI 会话、各自打开的标签页、完整的操作流水记录，支持一键释放某个会话。
-- **改写规则**：查看和增删防打扰规则（默认已开启「新建页后台打开」「禁止切到前台」「禁止关闭整个浏览器」）。
+- **改写规则**：查看和增删防打扰与安全规则（支持 `rewrite` / `fake` / `deny`；默认开启「新建页后台打开」「禁止切到前台」「禁止关闭整个浏览器」，并支持一键「添加安全护栏」保护独立或第三方目标）。
 - **源与接入点**：管理两类浏览器模式、按会话名前缀自动分流（如 `ext-` 开头的会话自动走日常 Chrome）、一键检测/备份并写入 `agent-browser` 全局配置，以及查看/重置连接令牌。
 - **设置**：调整监听端口、断开后自动清理残留网页的等待时间（默认 60 秒）、独立浏览器空闲自动退出的等待时间（默认 10 分钟）和数据存放目录。
 
@@ -169,10 +169,18 @@ const browser = await puppeteer.connect({
 |---|---|---|
 | `debugger`（核心） | 经 `chrome.debugger` 转发页面级 CDP 命令与事件（DOM/JS/网络/截图/OOPIF/Worker/下载事件/带标签页时的 Cookie 读写） | 扩展无法控制任何网页 |
 | `tabs`、`tabGroups`（核心） | 按会话创建/关闭/分组标签页、窗口尺寸读写、`target="_blank"` 与弹窗自动归属 | 无法建立标签页分组隔离边界，也无法自动认领派生标签与弹窗 |
+| `webNavigation`（核心） | 在 `tabs.onCreated` 之前确定性记录 `sourceTabId → tabId` 归属（`target="_blank"` / `window.open` / 弹窗），并在会话弹窗抢焦时将焦点弹回你正在看的个人标签页 | 派生弹窗可能丢失父会话归属或短暂抢占窗口焦点 |
 | `storage`、`alarms`（基础） | 持久化连接配置与会话映射、在 MV3 Service Worker 休眠后原位恢复并自动保活重连 | Service Worker 被 Chrome 回收后会话句柄会中断 |
 | `downloads` | 打通 `waitForEvent('download')` 后的 `download.path()`、`saveAs()`（复制落盘文件到会话目录，不删除原下载文件）、`download.cancel()` 与 `behavior: 'deny'` | 仍能收到下载开始/结束事件，但无法读取真实落盘路径（`path()`/`saveAs()` 不可用），且无法取消或拦截下载 |
 | `contentSettings` | 支持 `context.grantPermissions()` / `Browser.setPermission` / `clearPermissions()`（地理定位、通知、摄像头、麦克风、自动下载、弹窗等）；`clearPermissions()` 仅清除本扩展写入的规则，不改动你手动保存的站点设置 | 调用站点权限授予/修改接口会直接报错 |
 | `cookies` + `<all_urls>` | 会话关闭全部标签页（0 tab）时，`context.cookies()` / `addCookies()` / `clearCookies()` 自动回落到 `chrome.cookies` | 只要会话内仍有至少 1 个打开的标签页，Cookie 读写仍可经 `debugger` 正常工作；仅在 0 标签页状态下报错 |
+
+### 双层破坏性命令安全护栏（`clearCookies` / 缓存 / WebAuthn）
+
+为防止 AI 任务误清空日常浏览器的全局登录态，同时不阻塞独立托管浏览器的正常测试清理，`cdproxy` 针对 `Storage.clearCookies`、`Network.clearBrowserCookies`、`Network.clearBrowserCache`、`Network.deleteCookies`、`Storage.clearDataForOrigin`、`Storage.clearDataForStorageKey` 与 `WebAuthn.*` 提供两层独立防护：
+
+- **第一层 — 扩展安全护栏（`extension` 模式默认开启）**：`Cdproxy Connector` 在根级与会话级命令入口默认直接拦截上述指令并返回标准 CDP `-32000` 错误，保护日常浏览器登录态与缓存；如确需放行，可在扩展弹窗或选项页手动关闭「安全护栏」。
+- **第二层 — 代理 `deny` 规则（`standalone` / 第三方目标默认关闭）**：默认规则集 `DefaultRewrites()` 不包含任何 `deny` 规则，独立托管浏览器与第三方目标默认允许 `clearCookies`；如需对所有目标统一拦截，可在 App **「改写规则」** 中点击 **「添加安全护栏」** 并保存生效。
 
 > **已知的 Chrome MV3 扩展平台边界**（非权限问题，无法在日常 Chrome 中通过扩展绕过）：
 > - **多隐身上下文（`createBrowserContext`）**、**忽略自签证书（`Security.setIgnoreCertificateErrors`）** 及 `chrome.contentSettings` 未开放的权限类型（如 `clipboard`、`midi`、`sensors`）——扩展会如实报错，如需这些能力请切换到内置的 **`standalone` 独立浏览器**模式。

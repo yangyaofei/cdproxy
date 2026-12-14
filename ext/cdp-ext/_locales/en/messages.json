@@ -10,5 +10,17 @@
   "actionTitle": {
     "message": "Cdproxy Connector",
     "description": "Toolbar icon tooltip"
+  },
+  "statusDisabled": {
+    "message": "Disabled",
+    "description": "Badge label when the extension connection is paused by the user"
+  },
+  "enabledLabel": {
+    "message": "Enabled",
+    "description": "Master enable/disable switch label"
+  },
+  "safetyGuardLabel": {
+    "message": "Protect browser data (block cookie/cache/WebAuthn wipes)",
+    "description": "Layer-1 extension safety guard toggle label"
   }
 }

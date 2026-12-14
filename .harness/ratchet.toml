@@ -1,0 +1,14 @@
+schema_version = 1
+coverage_min_percent = 43
+
+[max_file_lines]
+"internal/control/control.go" = 517
+"internal/control/versions.go" = 524
+"internal/proxy/proxy.go" = 1537
+"internal/settings/settings.go" = 686
+"static/admin/app.js" = 2187
+"static/admin/i18n.js" = 1286
+"static/admin/index.html" = 1815
+
+[tree_width]
+"scripts" = { max_files = 14 }

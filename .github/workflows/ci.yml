@@ -58,7 +58,9 @@ jobs:
           node --check static/admin/i18n.js
           node --check static/admin/app.js
           node --check ext/cdp-ext/sw.js
+          for f in ext/cdp-ext/bg/*.js; do node --check "$f"; done
           node --check ext/cdp-ext/config-ui.js
+          node --test tests/ext/*.test.mjs
           mkdir -p desktop/frontend/dist
           if [ ! -f desktop/build/updater.key.pub ]; then
             printf -- "-----BEGIN PLACEHOLDER PUBLIC KEY-----\nci build placeholder\n-----END PLACEHOLDER PUBLIC KEY-----\n" > desktop/build/updater.key.pub

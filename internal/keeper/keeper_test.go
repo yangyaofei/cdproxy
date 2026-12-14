@@ -155,7 +155,11 @@ func startFakeWSServer(t *testing.T) string {
 		close(done)
 		_ = srv.Close()
 	})
-	return "ws://127.0.0.1:" + itoaPort(ln.Addr().(*net.TCPAddr).Port)
+	tcpAddr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok {
+		t.Fatalf("unexpected addr type: %T", ln.Addr())
+	}
+	return "ws://127.0.0.1:" + itoaPort(tcpAddr.Port)
 }
 
 func itoa(i int) string {

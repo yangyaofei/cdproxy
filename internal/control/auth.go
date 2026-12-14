@@ -8,8 +8,8 @@
 //     2. GET /health 放行（仅返回 {"status":"ok"}，不含任何敏感信息）。
 //     3. GET / 与 /static/* 交由 adminWebGuard（默认关闭 403；开启时仅静态资产，无令牌）。
 //     4. 其余全部读写与状态接口（/status、/settings、/sessions*、/sources/*、/endpoints/*、
-//        /integrations/*、/keeper/*、/logs/*、/shutdown 等）统一强制校验
-//        Authorization: Bearer <sources.alloc_token>，彻底杜绝免鉴权获取令牌或越权操作。
+//     /integrations/*、/keeper/*、/logs/*、/shutdown 等）统一强制校验
+//     Authorization: Bearer <sources.alloc_token>，彻底杜绝免鉴权获取令牌或越权操作。
 package control
 
 import (

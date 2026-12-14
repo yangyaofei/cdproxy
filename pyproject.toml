@@ -1,0 +1,12 @@
+[project]
+name = "cdproxy-harness"
+version = "0.0.0"
+description = "cdproxy dev-harness 工程门禁工具环境（仅托管 dev-harness，非 Python 业务项目）"
+requires-python = ">=3.12"
+dependencies = ["dev-harness"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+dev-harness = { git = "https://github.com/yangyaofei/dev-harness.git", rev = "deae051ec97cd2813ca8d92603044c18a91c5192" }

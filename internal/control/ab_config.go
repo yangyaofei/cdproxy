@@ -21,8 +21,8 @@ import (
 
 // AgentBrowserIntegration 检测结果（供管理台展示当前接线状态与备份列表）。
 type AgentBrowserIntegration struct {
-	ConfigPath      string   `json:"config_path"`
-	Exists          bool     `json:"exists"`
+	ConfigPath string `json:"config_path"`
+	Exists     bool   `json:"exists"`
 	// Status 取值：configured | outdated | other_provider | not_configured | not_found | invalid_json
 	Status          string   `json:"status"`
 	CurrentProvider string   `json:"current_provider,omitempty"`
@@ -246,8 +246,11 @@ func installAgentBrowserConfig(cfgPath, targetExe string, now time.Time) (AgentB
 	doc := map[string]any{}
 	var backupPath string
 	if raw, err := os.ReadFile(cfgPath); err == nil {
-		if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
-			return AgentBrowserIntegration{}, "", fmt.Errorf("现有 %s 不是合法 JSON，已中止写入以防数据丢失: %v", cfgPath, err)
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return AgentBrowserIntegration{}, "", fmt.Errorf("现有 %s 不是合法 JSON，已中止写入以防数据丢失: %w", cfgPath, err)
+		}
+		if doc == nil {
+			return AgentBrowserIntegration{}, "", fmt.Errorf("现有 %s 不是合法 JSON 对象，已中止写入以防数据丢失", cfgPath)
 		}
 		backupPath, err = backupConfigFile(cfgPath, now)
 		if err != nil {
@@ -311,8 +314,11 @@ func uninstallAgentBrowserConfig(cfgPath, targetExe string, now time.Time) (Agen
 		return AgentBrowserIntegration{}, "", err
 	}
 	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
-		return AgentBrowserIntegration{}, "", fmt.Errorf("现有配置不是合法 JSON: %v", err)
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return AgentBrowserIntegration{}, "", fmt.Errorf("现有配置不是合法 JSON: %w", err)
+	}
+	if doc == nil {
+		return AgentBrowserIntegration{}, "", fmt.Errorf("现有配置不是合法 JSON 对象")
 	}
 	backupPath, err := backupConfigFile(cfgPath, now)
 	if err != nil {

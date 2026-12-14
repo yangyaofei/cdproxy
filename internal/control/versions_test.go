@@ -137,8 +137,8 @@ func TestVersionsExportZipAndReloadEndpoints(t *testing.T) {
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/versions", nil))
 	_ = json.Unmarshal(rec.Body.Bytes(), &payload)
-	ext = payload["extension"].(map[string]any)
-	if ext["exported"] != true || ext["exported_version"] != ext["bundled_version"] {
+	ext, ok := payload["extension"].(map[string]any)
+	if !ok || ext["exported"] != true || ext["exported_version"] != ext["bundled_version"] {
 		t.Fatalf("expected exported_version == bundled_version, got %+v", ext)
 	}
 

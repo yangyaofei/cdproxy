@@ -181,7 +181,8 @@ func TestGroupProjectionAndPendingClaim(t *testing.T) {
 	}
 }
 
-func TestDetachSessionTargetsAndDownstreamBinding(t *testing.T) {	st := New()
+func TestDetachSessionTargetsAndDownstreamBinding(t *testing.T) {
+	st := New()
 	a, _ := st.Alloc("a", "t-a", "chrome")
 	if a.Downstream() != "chrome" {
 		t.Fatalf("期望下游绑定 chrome，实际 %s", a.Downstream())

@@ -881,7 +881,7 @@ input.is-invalid {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--bad-fg) 22%, transparent) !important;
 }
 input::placeholder, textarea::placeholder { color: var(--tx3); }
-input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; height: auto; cursor: pointer; }
+input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: auto; cursor: pointer; }
 input[type="number"] { width: 92px; }
 textarea { resize: vertical; }
 

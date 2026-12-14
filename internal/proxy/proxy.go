@@ -24,6 +24,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -49,7 +50,7 @@ const writeTimeout = 30 * time.Second
 // downstreamKind 值域。
 const (
 	dsStandalone = settings.SourceStandalone
-	dsExtension = "extension"
+	dsExtension  = "extension"
 )
 
 // dsLink 一条下游链路（连接 + 串行写锁 + 身份标识）。
@@ -72,18 +73,17 @@ type Options struct {
 
 // Proxy 代理服务。
 type Proxy struct {
-	cfg    keeper.Config
-	wsPort int
-	store  *settings.Store
-	st     *state.State
-	ilog   *interlog.Log
-	log    *slog.Logger
-	marker string // 日志定位用
-	onState  func() // 状态变化通知（UI 事件推送钩子，nil 安全）
+	cfg     keeper.Config
+	wsPort  int
+	store   *settings.Store
+	st      *state.State
+	ilog    *interlog.Log
+	log     *slog.Logger
+	onState func() // 状态变化通知（UI 事件推送钩子，nil 安全）
 
-	mu       sync.Mutex // 双下游链路生命周期
-	chrome   *dsLink    // keeper 基座链路（按需建立）
-	ext      *dsLink    // cdp-ext 扩展链路（回连采纳，常开待命）
+	mu     sync.Mutex // 双下游链路生命周期
+	chrome *dsLink    // keeper 基座链路（按需建立）
+	ext    *dsLink    // cdp-ext 扩展链路（回连采纳，常开待命）
 	// extAdoptGen 扩展采纳代次：每次采纳 +1；gstate/restore 到达也 +1（作废
 	// 待定的兜底计时器）。采纳后兜底计时器以自己看到的代次为凭，代次已变则放弃。
 	// extGstateSeen 本次采纳周期内是否收到过组事实（gstate）。
@@ -92,7 +92,8 @@ type Proxy struct {
 	standaloneDlPath     string // standalone 基座最近一次设置的 setDownloadBehavior downloadPath
 	standaloneDlBehavior string // standalone 基座最近一次设置的 setDownloadBehavior behavior
 
-	server *http.Server
+	server   *http.Server
+	listener net.Listener
 }
 
 // idleCheckInterval 空闲巡检周期。
@@ -145,7 +146,10 @@ func (p *Proxy) wsAlive(wsURL string) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	conn, _, err := websocket.Dial(ctx, wsURL, nil)
+	conn, resp, err := websocket.Dial(ctx, wsURL, nil)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
 	if err != nil {
 		return false
 	}
@@ -280,16 +284,36 @@ func (p *Proxy) Start() error {
 	return nil
 }
 
+// StartWithoutListener 启动后台保活但不绑定上游 WS 监听（ports_enabled=false 内嵌模式）。
+func (p *Proxy) StartWithoutListener() {
+	p.startBaseKeepAlive()
+}
+
+// closeListener 同步关闭当前上游监听与 HTTP 服务（即使 Serve goroutine 尚未注册 listener 亦立即释放端口）。
+func (p *Proxy) closeListener() bool {
+	p.mu.Lock()
+	srv, ln := p.server, p.listener
+	p.server, p.listener = nil, nil
+	p.mu.Unlock()
+	if srv == nil && ln == nil {
+		return false
+	}
+	if srv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_ = srv.Shutdown(ctx)
+		cancel()
+	}
+	if ln != nil {
+		_ = ln.Close()
+	}
+	return true
+}
+
 // listenWS 绑定上游 WS 监听（先关旧监听，幂等）。只动监听器与既有上游
 // 连接，不触碰下游链路（扩展/基座连接与端口重绑解耦——重绑端口不该
 // 把健康的下游也折腾一遍）。
 func (p *Proxy) listenWS(port int) error {
-	if p.server != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		_ = p.server.Shutdown(ctx)
-		cancel()
-		p.server = nil
-	}
+	p.closeListener()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /cdp/{token}", p.handleUpstream)
 	mux.HandleFunc("GET /ext", p.handleExtension)
@@ -301,17 +325,17 @@ func (p *Proxy) listenWS(port int) error {
 	if err != nil {
 		return fmt.Errorf("上游端口绑定失败 %s: %w", addr, err)
 	}
-	p.server = &http.Server{Handler: mux}
-	// 局部捕获：goroutine 与 StopListener/listenWS 并发时 p.server 可能被置换
-	srv := p.server
+	srv := &http.Server{Handler: mux}
+	p.mu.Lock()
+	p.server = srv
+	p.listener = ln
+	p.wsPort = port
+	p.mu.Unlock()
 	go func() {
-		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
 			p.log.Error("上游服务退出", "err", err)
 		}
 	}()
-	p.mu.Lock()
-	p.wsPort = port
-	p.mu.Unlock()
 	p.log.Info("代理 WS 服务已启动", "addr", addr,
 		"default_downstream", p.store.Get().Routing.DefaultSource, "/ext", "常开")
 	return nil
@@ -327,25 +351,14 @@ func (p *Proxy) RestartListener(port int) error {
 // 下游链路不动；扩展侧连接随监听关闭而断开，其退避重连在端口重开后
 // 自动恢复。
 func (p *Proxy) StopListener() {
-	if p.server == nil {
-		return
+	if p.closeListener() {
+		p.log.Info("代理 WS 监听已关闭（外部端口停用）")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	_ = p.server.Shutdown(ctx)
-	cancel()
-	p.mu.Lock()
-	p.server = nil
-	p.mu.Unlock()
-	p.log.Info("代理 WS 监听已关闭（外部端口停用）")
 }
 
 // Stop 停止上游服务并断开全部连接。
 func (p *Proxy) Stop() {
-	if p.server != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		_ = p.server.Shutdown(ctx)
-		cancel()
-	}
+	p.closeListener()
 	p.mu.Lock()
 	links := []*dsLink{p.chrome, p.ext}
 	p.chrome, p.ext = nil, nil
@@ -582,10 +595,6 @@ func (p *Proxy) RestartKeeper() error {
 // ExtGroupPrefix 默认 extension 源会话组名前缀（向后兼容常量；运行时以 settings.Sources.GroupPrefix 为准）。
 const ExtGroupPrefix = "cdproxy: "
 
-func (p *Proxy) extGroupPrefix() string {
-	return settings.FormatGroupPrefix(p.store.Get().Sources.GroupPrefix)
-}
-
 // Status 运行状态快照（双源并存视角）。
 func (p *Proxy) Status() map[string]any {
 	cfg := p.store.Get()
@@ -819,12 +828,7 @@ func (p *Proxy) onUpstreamMessage(sess *state.Session, data []byte) {
 	// 可配置改写规则（settings.rewrites，默认=「不抢焦点」+ 基座保护）
 	outcome := applyUpstreamRules(p.store.Get().Rewrites, method, params)
 	if outcome.Stop {
-		p.ilog.Append(interlog.Entry{Dir: "up", Kind: "cmd", Session: sess.Name, Method: method,
-			UpID: msg["id"], Action: outcome.Action, In: inSnap, Delta: outcome.Delta})
-		p.fakeSuccess(sess, upIDf, hasID, method)
-		if outcome.Action == "base-guard" {
-			p.log.Warn("已拦截 Browser.close（基座保护）", "session", sess.Name)
-		}
+		p.finishStoppedRule(sess, upIDf, hasID, method, msg["id"], inSnap, outcome)
 		return
 	}
 	delta := outcome.Delta
@@ -1024,7 +1028,10 @@ func (p *Proxy) connectDownstream(wsURL string) error {
 	if cur != nil {
 		_ = cur.conn.Close(websocket.StatusGoingAway, "reconnect")
 	}
-	conn, _, err := websocket.Dial(context.Background(), wsURL, nil)
+	conn, resp, err := websocket.Dial(context.Background(), wsURL, nil)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
 	if err != nil {
 		return fmt.Errorf("chrome 下游连接失败: %w", err)
 	}
@@ -1176,7 +1183,7 @@ func (p *Proxy) proxyAttach(sess *state.Session, targetID string) {
 	err := p.dsCommand(sess, 0, false, "Target.attachToTarget", params, "attach")
 	p.ilog.Append(interlog.Entry{Dir: "up", Kind: "cmd", Session: sess.Name,
 		Method: "Target.attachToTarget", Action: "proxy-attach", TargetID: targetID,
-		Delta: "代理补挂（autoAttach 改写/createTarget 补挂）",
+		Delta:  "代理补挂（autoAttach 改写/createTarget 补挂）",
 		Status: boolStatus(err == nil)})
 	if err != nil {
 		p.log.Error("代理补挂失败", "session", sess.Name, "targetId", targetID, "err", err)
@@ -1431,7 +1438,7 @@ func (p *Proxy) projectGroup(sess *state.Session, tids []string, infos map[strin
 func (p *Proxy) onExtGstate(msg map[string]any) {
 	defer p.notifyState()
 	p.mu.Lock()
-	p.extAdoptGen++       // 证明扩展活着：作废冷启动兜底计时器
+	p.extAdoptGen++ // 证明扩展活着：作废冷启动兜底计时器
 	p.extGstateSeen = true
 	p.mu.Unlock()
 	groups, _ := msg["groups"].([]any)
@@ -1618,11 +1625,12 @@ func (p *Proxy) onDsEvent(msg map[string]any, kind string) {
 				}
 			}
 			// 记录子帧归属（供子帧触发 Browser.downloadWillBegin 时反查会话）
-			if method == "Page.frameAttached" {
+			switch method {
+			case "Page.frameAttached":
 				if fid, _ := params["frameId"].(string); fid != "" {
 					p.st.OwnFrame(sess, fid)
 				}
-			} else if method == "Page.frameNavigated" {
+			case "Page.frameNavigated":
 				if fr, ok := params["frame"].(map[string]any); ok {
 					if fid, _ := fr["id"].(string); fid != "" {
 						p.st.OwnFrame(sess, fid)
@@ -1796,7 +1804,7 @@ func copyFileAtomic(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 	tmp := dst + ".cdproxy.tmp"
 	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {

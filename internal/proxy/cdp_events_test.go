@@ -43,7 +43,10 @@ func newTestProxyWithUpstream(t *testing.T, downstreamKind string) (*Proxy, stri
 
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
 	ctx, cancel := context.WithCancel(context.Background())
-	clientConn, _, err := websocket.Dial(ctx, wsURL, nil)
+	clientConn, resp, err := websocket.Dial(ctx, wsURL, nil)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
 	if err != nil {
 		cancel()
 		srv.Close()
@@ -57,7 +60,7 @@ func newTestProxyWithUpstream(t *testing.T, downstreamKind string) (*Proxy, stri
 	}
 	if sess.WS() == nil {
 		cancel()
-		clientConn.Close(websocket.StatusNormalClosure, "")
+		_ = clientConn.Close(websocket.StatusNormalClosure, "")
 		srv.Close()
 		t.Fatal("mock upstream WS not attached")
 	}
@@ -178,7 +181,8 @@ func TestOnDsEvent_BFCacheRestoreSynthesizesLifecycle(t *testing.T) {
 			if params["frameId"] != "F1" || params["loaderId"] != "L1" {
 				t.Fatalf("unexpected lifecycle frame/loader: %v", params)
 			}
-			gotLifecycle = append(gotLifecycle, params["name"].(string))
+			lcName, _ := params["name"].(string)
+			gotLifecycle = append(gotLifecycle, lcName)
 		}
 	}
 	if gotMethods[0] != "Page.frameNavigated" {

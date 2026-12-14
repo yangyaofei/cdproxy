@@ -1,0 +1,4 @@
+# 治理防线代码所有者（dev-harness 宪法与棘轮基线保护）
+/.harness/ @yangyaofei
+/.githooks/ @yangyaofei
+/docs/decisions/harness/ @yangyaofei

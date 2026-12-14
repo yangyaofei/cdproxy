@@ -1,6 +1,6 @@
 // EngineService 桌面 App 的引擎服务：持有 internal/core 引擎实例，
 // 对前端暴露统一请求入口 DoRequest——进程内直接执行 control 路由
-//（与 REST 完全同一套 handler，行为逐字节一致），外部端口关闭时
+// （与 REST 完全同一套 handler，行为逐字节一致），外部端口关闭时
 // App 界面照常工作。
 package main
 
@@ -296,10 +296,10 @@ func (s *EngineService) startEngine() error {
 		return nil
 	}
 	eng, err := core.New(core.Options{
-		DataDir:  s.dataDir,
-		Version:  version,
+		DataDir:    s.dataDir,
+		Version:    version,
 		OnShutdown: func() { s.markStopped() },
-		Logger:   s.log,
+		Logger:     s.log,
 	})
 	if err != nil {
 		return err
@@ -357,7 +357,7 @@ type UIDumpResult struct {
 }
 
 // DumpDOM 调试/测试通道：WebView 把自身 DOM + 绑定探活结果落盘
-//（ABP_UI_DUMP 指定目录）。测试用它替代截图读图——结构即证据。
+// （ABP_UI_DUMP 指定目录）。测试用它替代截图读图——结构即证据。
 func (s *EngineService) DumpDOM(payload string) {
 	dir := os.Getenv("ABP_UI_DUMP")
 	if dir == "" {
@@ -376,8 +376,8 @@ func (s *EngineService) DumpDOM(payload string) {
 }
 
 // StartEngine / StopEngine / RestartEngine 托盘与前端控制入口。
-func (s *EngineService) StartEngine() error   { return s.startEngine() }
-func (s *EngineService) StopEngine() error    { s.stopEngine(); return nil }
+func (s *EngineService) StartEngine() error { return s.startEngine() }
+func (s *EngineService) StopEngine() error  { s.stopEngine(); return nil }
 func (s *EngineService) RestartEngine() error {
 	s.stopEngine()
 	return s.startEngine()
@@ -475,17 +475,6 @@ func (s *EngineService) AgentBrowser() AgentBrowserInfo {
 	return AgentBrowserInfo{Path: bin, Source: src, Version: keeper.AgentBrowserVersion(bin)}
 }
 
-
-// unixWritable 目录当前用户是否可写（实测创建探针文件，免 x/sys 依赖）。
-func unixWritable(dir string) bool {
-	probe := filepath.Join(dir, ".abp-write-probe")
-	if err := os.WriteFile(probe, nil, 0o644); err != nil {
-		return false
-	}
-	_ = os.Remove(probe)
-	return true
-}
-
 // EngineRunning 引擎是否在跑（前端状态条 + 托盘）。
 func (s *EngineService) EngineRunning() bool {
 	s.mu.Lock()
@@ -526,7 +515,7 @@ type recorder struct {
 	head http.Header
 }
 
-func newRecorder() *recorder { return &recorder{code: 200, head: http.Header{}} }
-func (r *recorder) Header() http.Header { return r.head }
-func (r *recorder) WriteHeader(c int)  { r.code = c }
+func newRecorder() *recorder                    { return &recorder{code: 200, head: http.Header{}} }
+func (r *recorder) Header() http.Header         { return r.head }
+func (r *recorder) WriteHeader(c int)           { r.code = c }
 func (r *recorder) Write(b []byte) (int, error) { return r.body.Write(b) }

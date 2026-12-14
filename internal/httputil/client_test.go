@@ -30,7 +30,7 @@ func TestNewDownloadClient_NoTotalTimeoutAndSetsUA(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if gotUA != "cdproxy/0.12.1" {
 		t.Fatalf("expected User-Agent cdproxy/0.12.1, got %q", gotUA)
 	}
@@ -63,7 +63,7 @@ func TestNewDownloadClient_Retries429And503ThenSucceeds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK || string(body) != "payload" {
 		t.Fatalf("unexpected response: status=%d body=%q", resp.StatusCode, string(body))
@@ -91,7 +91,7 @@ func TestNewDownloadClient_ReturnsLast429AfterExhaustingRetries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET returned error instead of 429 response: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("expected 429, got %d", resp.StatusCode)
 	}
@@ -121,7 +121,7 @@ func TestNewDownloadClient_DoesNotRetryNonRetryableStatusOrPost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET 404 failed: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if attempts.Load() != 1 {
 		t.Fatalf("expected no retry on 404, got %d attempts", attempts.Load())
 	}
@@ -131,7 +131,7 @@ func TestNewDownloadClient_DoesNotRetryNonRetryableStatusOrPost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("POST failed: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if attempts.Load() != 1 {
 		t.Fatalf("expected no retry on POST, got %d attempts", attempts.Load())
 	}
@@ -163,7 +163,7 @@ func TestNewDownloadClient_RetriesTransientEOFAndStopsOnCertErr(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected recovery after transient EOF, got %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if attempts.Load() != 2 {
 		t.Fatalf("expected 2 attempts, got %d", attempts.Load())
 	}
@@ -177,7 +177,11 @@ func TestNewDownloadClient_RetriesTransientEOFAndStopsOnCertErr(t *testing.T) {
 			return nil, x509.UnknownAuthorityError{}
 		}},
 	})
-	if _, err := cCert.Get("https://example.invalid/cert"); err == nil {
+	certResp, err := cCert.Get("https://example.invalid/cert")
+	if certResp != nil {
+		_ = certResp.Body.Close()
+	}
+	if err == nil {
 		t.Fatal("expected cert error")
 	}
 	if attempts.Load() != 1 {
@@ -202,7 +206,10 @@ func TestNewDownloadClient_RespectsContextCancelDuringBackoff(t *testing.T) {
 
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
 	start := time.Now()
-	_, err := c.Do(req)
+	resp, err := c.Do(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected context.DeadlineExceeded, got %v", err)
 	}

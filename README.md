@@ -48,7 +48,7 @@ The Tab Groups you see in Chrome are the live permission boundary — no command
 | **Drag a tab between** two session groups | Cleanly hands the page over from one AI session to the other |
 | **Collapse / expand** a group | Purely visual — the AI keeps working normally in the background |
 
-Click the `cdproxy` icon in Chrome's toolbar anytime to open its status & settings popup — inspect live connection status, customize the group prefix, or pick what happens when a session ends:
+Click the `cdproxy` icon in Chrome's toolbar anytime to open its status & settings popup — toggle the **Manual Enable/Disable switch** (immediately disconnects the WebSocket, detaches active debugger sessions, halts background reconnects, and shows an `OFF` badge until turned back on), inspect live connection status, customize the group prefix, toggle the safety guard, or pick what happens when a session ends:
 - **Close** *(default)* — close the session's tabs and remove the group;
 - **Mark** — grey-mark the group as `· released` and keep the tabs open (if the same session returns later, it automatically reclaims the whole group);
 - **Keep** — detach the session and leave the group and tabs untouched.
@@ -157,7 +157,7 @@ Every common setting is editable directly from the sidebar and takes effect imme
 
 - **Overview**: Check the live status of both browser modes, switch the default mode, restart the dedicated Chrome, or copy connection URLs in one click.
 - **Sessions**: See every active AI session, the tabs it owns, and its step-by-step action log; release any session with one click.
-- **Rewrite Rules**: Inspect or customize background / anti-interruption rules (background tab creation, focus-steal suppression, and browser-close protection are enabled by default).
+- **Rewrite Rules**: Inspect or customize background / anti-interruption rules (`rewrite` / `fake` / `deny`; background tab creation, focus-steal suppression, and browser-close protection are enabled by default, plus an optional one-click **Add Safety Guard Rules** preset for `standalone` / third-party targets).
 - **Sources & Endpoints**: Manage both browser modes, set session-name prefix routing (for example, `ext-` sessions automatically go to your everyday Chrome), detect/back up/wire `agent-browser` global config in one click, and copy or reset access tokens.
 - **Settings**: Adjust listening ports, idle cleanup timeouts (60s after disconnect, 10m idle shutdown for the dedicated browser), and data directory.
 
@@ -169,10 +169,18 @@ When bridging your everyday Chrome, `Cdproxy Connector` talks exclusively to you
 |---|---|---|
 | `debugger` *(core)* | Forwards page-level CDP commands & events via `chrome.debugger` (DOM, JS, network, screenshots, OOPIF, Web Workers, download events, and cookies when a tab is open) | Extension cannot control pages |
 | `tabs`, `tabGroups` *(core)* | Per-session tab lifecycle, Tab Group isolation boundaries, window bounds read/write, and auto-adoption of `target="_blank"` tabs & popups | No Tab Group isolation boundary or derived popup ownership |
+| `webNavigation` *(core)* | Deterministic `sourceTabId → tabId` attribution for `target="_blank"` / `window.open` / popup tabs before `tabs.onCreated`, plus focus-bounce suppression back to your active personal tab | Derived popups may lose parent-session attribution or briefly steal window focus |
 | `storage`, `alarms` *(core)* | Persists connection config and virtual session tables across MV3 Service Worker restarts, with periodic keep-alive & reconnect | Active sessions drop whenever Chrome suspends the Service Worker |
 | `downloads` | Full Playwright/CDP download pipeline: `download.path()`, `download.saveAs()` (copies the finished file into the session's download directory without deleting the original), `download.cancel()`, and `behavior: 'deny'` | Download start/progress events still fire, but disk path lookup (`path()`/`saveAs()`) and `cancel()`/`deny` are unavailable |
 | `contentSettings` | Site permissions via `context.grantPermissions()`, `Browser.setPermission`, and `clearPermissions()` (geolocation, notifications, camera, microphone, automatic downloads, popups, etc.); `clearPermissions()` clears only this extension's own layer and never touches your manual Chrome site settings | Calls to grant or modify site permissions return an error |
 | `cookies` + `<all_urls>` | Zero-tab fallback for `context.cookies()`, `addCookies()`, and `clearCookies()` when a session has no open tabs | Cookie commands still work via `debugger` whenever the session has at least one open tab; only 0-tab calls fail |
+
+### Two-Layer Destructive Command Safety Guard
+
+To protect your everyday logged-in Chrome from accidental profile-wide wipes while keeping isolated test browsers unobstructed, `cdproxy` provides two independent safety layers covering `Storage.clearCookies`, `Network.clearBrowserCookies`, `Network.clearBrowserCache`, `Network.deleteCookies`, `Storage.clearDataForOrigin`, `Storage.clearDataForStorageKey`, and `WebAuthn.*`:
+
+- **Layer 1 — Extension Safety Guard (default ON in `extension` mode)**: `Cdproxy Connector` rejects those commands at both root and session level with a standard CDP `-32000` error so an AI task cannot wipe your personal logins or cache. If you explicitly want to allow them on your everyday Chrome, turn off the **Safety Guard** toggle in the extension Popup / Options.
+- **Layer 2 — Proxy `deny` Rules (default OFF for `standalone` / third-party targets)**: Built-in `DefaultRewrites()` contains no `deny` rules, so dedicated `standalone` Chrome and third-party automation targets allow `clearCookies` out of the box. In **Rewrite Rules**, click **Add Safety Guard Rules** and save whenever you want proxy-level `-32000` enforcement across any target.
 
 > **Chrome MV3 Platform Boundaries** (Chrome extension architecture limits, not missing permissions):
 > - **Isolated browser contexts (`createBrowserContext`)**, **ignoring self-signed certificates (`Security.setIgnoreCertificateErrors`)**, and permission types not exposed by `chrome.contentSettings` (such as `clipboard`, `midi`, `sensors`) are rejected honestly by the extension — switch to the built-in **`standalone` dedicated Chrome** source when you need them.

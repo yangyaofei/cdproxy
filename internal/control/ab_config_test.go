@@ -62,8 +62,8 @@ func TestAgentBrowserConfigLifecycle(t *testing.T) {
 	if written["idleTimeout"] != "15m" || written["provider"] != "cdproxy" {
 		t.Fatalf("unexpected written config: %+v", written)
 	}
-	plugins := written["plugins"].([]any)
-	if len(plugins) != 3 {
+	plugins, ok := written["plugins"].([]any)
+	if !ok || len(plugins) != 3 {
 		t.Fatalf("expected 3 plugins (ab-proxy + firecrawl + cdproxy), got %d: %+v", len(plugins), plugins)
 	}
 

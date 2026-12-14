@@ -37,26 +37,25 @@ const (
 	maxKeys     = 16  // 对象保留键数
 	maxDepth    = 5   // 递归深度
 	maxJSON     = 2048
-
 )
 
 // Entry 单条交互记录（jsonl 一行一个，内存同构）。
 type Entry struct {
 	TS       int64  `json:"ts"`
-	Dir      string `json:"dir"`                // up | down
-	Kind     string `json:"kind"`               // cmd | resp | event
+	Dir      string `json:"dir"`  // up | down
+	Kind     string `json:"kind"` // cmd | resp | event
 	Session  string `json:"session"`
 	Method   string `json:"method,omitempty"`
-	UpID     any    `json:"up_id,omitempty"`    // 上游命令 id（daemon 视角）
-	DSID     any    `json:"ds_id,omitempty"`    // 下游重映射 id（Chrome 视角）
+	UpID     any    `json:"up_id,omitempty"` // 上游命令 id（daemon 视角）
+	DSID     any    `json:"ds_id,omitempty"` // 下游重映射 id（Chrome 视角）
 	TargetID string `json:"target_id,omitempty"`
-	Status   string `json:"status,omitempty"`   // ok | error（resp）
-	Action   string `json:"action,omitempty"`   // forwarded | rewritten | focus-guard | base-guard | scope-guard | alloc | routed
-	In       any    `json:"in,omitempty"`       // 原始 params（改写前快照，深裁剪）
-	Out      any    `json:"out,omitempty"`      // 转发 params（仅改写时记录）
-	Delta    string `json:"delta,omitempty"`    // 变更/决策说明（一句话）
-	Result   any    `json:"result,omitempty"`   // resp 的 result/error（深裁剪）
-	Detail   string `json:"detail,omitempty"`   // 杂项（alloc/sid/兜底说明）
+	Status   string `json:"status,omitempty"` // ok | error（resp）
+	Action   string `json:"action,omitempty"` // forwarded | rewritten | focus-guard | base-guard | scope-guard | alloc | routed
+	In       any    `json:"in,omitempty"`     // 原始 params（改写前快照，深裁剪）
+	Out      any    `json:"out,omitempty"`    // 转发 params（仅改写时记录）
+	Delta    string `json:"delta,omitempty"`  // 变更/决策说明（一句话）
+	Result   any    `json:"result,omitempty"` // resp 的 result/error（深裁剪）
+	Detail   string `json:"detail,omitempty"` // 杂项（alloc/sid/兜底说明）
 }
 
 // Log 全局交互日志（单锁串行）。
@@ -83,11 +82,10 @@ func (l *Log) Append(e Entry) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	ring := append(l.rings[e.Session], e)
-	if len(ring) > ringCap {
-		ring = ring[len(ring)-ringCap:]
+	l.rings[e.Session] = append(l.rings[e.Session], e)
+	if ring := l.rings[e.Session]; len(ring) > ringCap {
+		l.rings[e.Session] = ring[len(ring)-ringCap:]
 	}
-	l.rings[e.Session] = ring
 	l.writeFile(e)
 	l.evictRingsLocked()
 }

@@ -1,0 +1,11 @@
+#!/bin/sh
+# dev-harness pre-commit：项目环境已就绪且锁文件未更新时直调二进制，冷环境或升级后回落 uv run
+if [ -x .venv/bin/dev-harness ]; then
+    if [ ! -f uv.lock ] || [ ! uv.lock -nt .venv/bin/dev-harness ]; then
+        exec .venv/bin/dev-harness check --fast
+    fi
+fi
+uv run dev-harness check --fast
+rc=$?
+[ -x .venv/bin/dev-harness ] && touch .venv/bin/dev-harness 2>/dev/null || true
+exit "$rc"

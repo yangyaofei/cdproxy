@@ -35,7 +35,7 @@ var version = "dev"
 // updater 公钥（信任根，编译期钉进二进制）：与 denpa-jack 共用同一把
 // Ed25519 密钥材料（minisign 封装转 PKCS#8）。密钥材料不入库——本地经
 // certs/updater.key.pub、CI 经 UPDATER_PUBLIC_KEY Secret 在构建期就位
-//（Taskfile ensure:updater-pub）。
+// （Taskfile ensure:updater-pub）。
 //
 //go:embed build/updater.key.pub
 var updaterPubKey []byte
@@ -52,7 +52,6 @@ var trayWinPNG []byte
 var (
 	app            *application.App
 	engine         *EngineService
-	uiShown        bool
 	updaterInitErr string
 )
 
@@ -65,7 +64,6 @@ func showUI() {
 		w.Focus()
 		return
 	}
-	uiShown = true
 	w := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "admin",
 		Title:            "cdproxy",
@@ -84,15 +82,11 @@ func showUI() {
 			Theme: application.Dark,
 		},
 	})
-	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		// 关窗不退出 App（菜单栏常驻）；仅记隐藏态
-		uiShown = false
-	})
 	w.Show()
 	w.Focus()
 
 	// UI 自检（测试通道）：ABP_UI_DUMP 指向目录时开窗后回传 DOM + 绑定探活
-	//（结构证据替代截图读图；只在新建窗口路径触发，Restore 路径不重复）。
+	// （结构证据替代截图读图；只在新建窗口路径触发，Restore 路径不重复）。
 	if dir := os.Getenv("ABP_UI_DUMP"); dir != "" && dir != "done" {
 		_ = dir
 		go func() {
@@ -255,9 +249,10 @@ func buildTray() *application.SystemTray {
 		st := curState
 		mu.Unlock()
 		statusLabel := tr.statusStarting
-		if st == "running" {
+		switch st {
+		case "running":
 			statusLabel = tr.statusRunning
-		} else if st == "stopped" {
+		case "stopped":
 			statusLabel = tr.statusStopped
 		}
 		openItem.SetLabel(tr.open)

@@ -11,55 +11,66 @@
       <div class="brand">
         <img src="icons/icon-48.png" alt="Cdproxy" />
         <h1>Cdproxy Connector</h1>
-        <span class="ver" id="extVersion"></span>
+        <span class="ver-pill" id="extVersion"></span>
       </div>
       <div class="head-acts">
-        <button class="lang-btn" id="btnLang" type="button" title="中文 / English">中 / EN</button>
-        <button class="ghost" id="btnFullOptions" type="button" data-i18n="openFullOptions">Expand</button>
+        <button class="settings-btn" id="btnOpenSettings" type="button" title="Settings">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span data-i18n="btnSettings">Settings</span>
+        </button>
       </div>
     </div>
 
-    <div class="status-bar">
-      <span class="badge warn" id="statusBadge">…</span>
-      <button class="sm" id="btnReconnect" type="button" data-i18n="btnReconnect">Reconnect</button>
-    </div>
-
-    <div class="groups-box" id="groupsRow"></div>
-
-    <div class="field">
-      <label for="relayUrl" data-i18n="labelRelayUrl">Proxy WebSocket URL</label>
-      <input id="relayUrl" placeholder="ws://127.0.0.1:9225/ext" spellcheck="false" />
-    </div>
-
-    <div class="field">
-      <label for="token" data-i18n="labelToken">Access Token</label>
-      <div class="input-row">
-        <input id="token" type="password" data-i18n-placeholder="tokenPlaceholder" placeholder="Paste token or full pairing URL" spellcheck="false" />
-        <button class="sm" type="button" id="btnToggleToken" data-i18n="showToken">Show</button>
+    <div class="card">
+      <div class="status-row">
+        <span class="badge warn" id="statusBadge">…</span>
+        <div class="status-acts">
+          <label class="switch-wrap" for="toggleEnabled">
+            <input id="toggleEnabled" type="checkbox" checked />
+            <span class="switch-track" aria-hidden="true"></span>
+            <span class="switch-label" data-i18n="enabledLabel">Enabled</span>
+          </label>
+          <button class="sm" id="btnReconnect" type="button" data-i18n="btnReconnect">Reconnect</button>
+        </div>
       </div>
-      <div class="hint" data-i18n="pairHint">Tip: paste a full pairing URL to fill both fields automatically.</div>
+      <div class="card-divider"></div>
+      <div class="kv-row kv-row-top">
+        <span class="kv-key" data-i18n="activeGroupsLabel">Active Sessions</span>
+        <div class="groups-inline" id="groupsRow"></div>
+      </div>
     </div>
 
-    <div class="field">
-      <label for="groupPrefix">
-        <span data-i18n="labelGroupPrefix">Tab Group Prefix</span>
-        <span class="preview-pill" id="prefixPreview">cdproxy: research</span>
-      </label>
-      <input id="groupPrefix" placeholder="cdproxy:" spellcheck="false" />
+    <div class="card">
+      <div class="control-row">
+        <div class="control-meta">
+          <div class="control-title" data-i18n="popupSafetyTitle">Data Guard</div>
+          <div class="control-sub" data-i18n="popupSafetySub">Block cookie, cache &amp; WebAuthn wipes</div>
+        </div>
+        <label class="switch-wrap" for="toggleSafetyGuard">
+          <input id="toggleSafetyGuard" type="checkbox" checked />
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+      </div>
+      <div class="card-divider"></div>
+      <div class="policy-block">
+        <div class="policy-head">
+          <span class="control-title" data-i18n="popupPolicyTitle">On Session End</span>
+          <span class="preview-pill" id="popupPrefixBadge">cdproxy:</span>
+        </div>
+        <div class="seg-group" role="radiogroup" aria-label="Session release policy">
+          <button class="seg-btn" type="button" data-policy-btn="close" data-i18n="policyShortClose">Close</button>
+          <button class="seg-btn" type="button" data-policy-btn="mark" data-i18n="policyShortMark">Mark grey</button>
+          <button class="seg-btn" type="button" data-policy-btn="keep" data-i18n="policyShortKeep">Keep</button>
+        </div>
+      </div>
     </div>
 
-    <div class="field">
-      <label for="releasePolicy" data-i18n="labelReleasePolicy">When a session ends</label>
-      <select id="releasePolicy">
-        <option value="close" data-i18n="policyClose">Close tabs and remove group (default)</option>
-        <option value="mark" data-i18n="policyMark">Keep tabs, grey-mark group (· released)</option>
-        <option value="keep" data-i18n="policyKeep">Keep tabs and group untouched</option>
-      </select>
-    </div>
-
-    <div class="actions">
-      <button class="primary" id="btnSave" type="button" data-i18n="saveButton">Save &amp; Connect</button>
-      <button id="btnSyncBundled" type="button" style="display:none" data-i18n="syncBundledButton">Load App Defaults</button>
+    <div class="setup-banner" id="setupBanner" hidden>
+      <span id="setupBannerText"></span>
+      <button class="sm primary" id="btnSetupSettings" type="button" data-i18n="goToSettings">Settings</button>
     </div>
 
     <div class="notice" id="notice"></div>

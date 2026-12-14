@@ -17,8 +17,12 @@ func freePort(t *testing.T) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
+	defer func() { _ = ln.Close() }()
+	tcpAddr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok {
+		t.Fatalf("unexpected addr type: %T", ln.Addr())
+	}
+	return tcpAddr.Port
 }
 
 // probe 探测控制面健康端点；alive=期望可达。
@@ -32,7 +36,7 @@ func probe(t *testing.T, port int, alive bool) {
 		t.Fatalf("端口 %d 期望 alive=%v 实际=%v (err=%v)", port, alive, got, err)
 	}
 	if resp != nil {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 }
 
@@ -45,7 +49,7 @@ func wsProbe(t *testing.T, port int, alive bool) {
 		t.Fatalf("WS 端口 %d 期望 alive=%v 实际=%v (err=%v)", port, alive, got, err)
 	}
 	if conn != nil {
-		conn.Close()
+		_ = conn.Close()
 	}
 }
 

@@ -61,7 +61,9 @@ func TestFilePersistAndDrop(t *testing.T) {
 	var c Entry
 	_ = json.Unmarshal([]byte(lines[0]), &c)
 	// JSON 反序列化后数字为 float64
-	if c.UpID.(float64) != 7 || c.DSID.(float64) != 42 {
+	upID, ok1 := c.UpID.(float64)
+	dsID, ok2 := c.DSID.(float64)
+	if !ok1 || !ok2 || upID != 7 || dsID != 42 {
 		t.Fatalf("up/ds id 序列化异常: %+v", c)
 	}
 	// DetachFile 后环形保留（断开会话日志可查）、文件仍在盘上
@@ -105,9 +107,9 @@ func makeArr(n int) []any {
 func TestSafeDeepTrim(t *testing.T) {
 	long := strings.Repeat("x", 500)
 	big := map[string]any{
-		"s":     long,
-		"arr":   makeArr(50),
-		"deep":  map[string]any{"a": map[string]any{"b": map[string]any{"c": map[string]any{"d": map[string]any{"e": "too deep"}}}}},
+		"s":    long,
+		"arr":  makeArr(50),
+		"deep": map[string]any{"a": map[string]any{"b": map[string]any{"c": map[string]any{"d": map[string]any{"e": "too deep"}}}}},
 	}
 	got := Safe(big)
 	m, ok := got.(map[string]any)

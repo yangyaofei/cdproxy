@@ -160,7 +160,9 @@ func TestDownstreamModeAndExtToken(t *testing.T) {
 	}
 	// 弱默认 dev 在加载时被废除换新（旧文件迁移路径）
 	devPath := filepath.Join(t.TempDir(), "dev.json")
-	os.WriteFile(devPath, []byte(`{"sources":{"token":"dev","alloc_token":"dev"}}`), 0o644)
+	if err := os.WriteFile(devPath, []byte(`{"sources":{"token":"dev","alloc_token":"dev"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	ds := NewStore(devPath)
 	if ds.Get().Sources.ExtensionToken == "dev" || ds.Get().Sources.AllocToken == "dev" {
 		t.Fatalf("dev 默认令牌应被自动废除: %+v", ds.Get().Sources)
@@ -176,7 +178,9 @@ func TestDownstreamModeAndExtToken(t *testing.T) {
 	}
 	// 旧配置迁移：仅有 standalone + extension 时自动前置补齐 default 且保留原令牌不动
 	legacyPath := filepath.Join(t.TempDir(), "legacy.json")
-	os.WriteFile(legacyPath, []byte(`{"endpoints":[{"path":"standalone","source":"standalone","token":"sa-tok-1234567890abcdef"},{"path":"extension","source":"extension","token":"ext-tok-1234567890abcdef"}]}`), 0o644)
+	if err := os.WriteFile(legacyPath, []byte(`{"endpoints":[{"path":"standalone","source":"standalone","token":"sa-tok-1234567890abcdef"},{"path":"extension","source":"extension","token":"ext-tok-1234567890abcdef"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	ls := NewStore(legacyPath)
 	leps := ls.Get().Endpoints
 	if len(leps) != 3 || leps[0].Path != "default" || leps[0].Source != "" ||
@@ -403,5 +407,48 @@ func TestGroupPrefixDefaultAndUpdate(t *testing.T) {
 	// 超长拒绝
 	if _, err := st.Update(map[string]any{"sources": map[string]any{"group_prefix": "123456789012345678901234567890123"}}); err == nil {
 		t.Fatal("超过 32 字符应报错")
+	}
+}
+
+func TestRewriteDenyValidationAndSafetyPreset(t *testing.T) {
+	// DefaultRewrites 默认不得包含任何 deny 规则（standalone / 第三方默认不拦截 clearCookies）
+	for _, r := range DefaultRewrites() {
+		if r.Action == "deny" {
+			t.Fatalf("DefaultRewrites 不应包含 deny 规则: %+v", r)
+		}
+	}
+
+	// SafetyDenyRules 必须全部通过校验，包含 7 条安全拒绝规则
+	safety := SafetyDenyRules()
+	if len(safety) != 7 {
+		t.Fatalf("期望 7 条安全规则，实际 %d", len(safety))
+	}
+	if err := validRewrites(safety); err != nil {
+		t.Fatalf("SafetyDenyRules 校验失败: %v", err)
+	}
+	for _, r := range safety {
+		if r.Action != "deny" || r.Group != "safety" {
+			t.Fatalf("安全预设字段异常: %+v", r)
+		}
+	}
+
+	// 非法 action 仍被拒绝
+	if err := validRewrites([]RewriteRule{{Match: "Storage.clearCookies", Action: "drop"}}); err == nil {
+		t.Fatal("非法 action 应被 validRewrites 拒绝")
+	}
+
+	// Store.Update 与磁盘重载保留 deny 规则
+	st, path := newStore(t)
+	combined := append(DefaultRewrites(), safety...)
+	updated, err := st.Update(map[string]any{"rewrites": combined})
+	if err != nil {
+		t.Fatalf("写入含 deny 的 rewrites 失败: %v", err)
+	}
+	if len(updated.Rewrites) != len(combined) {
+		t.Fatalf("期望 %d 条规则，实际 %d", len(combined), len(updated.Rewrites))
+	}
+	reloaded := NewStore(path).Get().Rewrites
+	if len(reloaded) != len(combined) || reloaded[len(reloaded)-1].Action != "deny" {
+		t.Fatalf("重载后 deny 规则丢失: %+v", reloaded)
 	}
 }
