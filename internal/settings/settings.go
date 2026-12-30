@@ -21,7 +21,7 @@ import (
 
 // knownKeys 合法设置键（Update 对未知键显式报错而非静默忽略——配置写错
 // 必须当场暴露，否则调用方以为生效，事后才发现被吞）。
-var knownKeys = []string{"alloc_reap_seconds", "disconnect_reap_seconds", "keeper_idle_shutdown_seconds", "rewrites", "downstream_mode", "ext_token", "sources", "routing", "endpoints", "control_port", "ws_port", "ports_enabled", "admin_web_enabled", "agent_browser_binary"}
+var knownKeys = []string{"alloc_reap_seconds", "disconnect_reap_seconds", "keeper_idle_shutdown_seconds", "rewrites", "downstream_mode", "ext_token", "sources", "routing", "endpoints", "control_port", "ws_port", "ports_enabled", "admin_web_enabled", "preopen_blank_tab", "agent_browser_binary"}
 
 // 各字段的下限（防误配成 0 导致回收风暴）。
 var minValues = map[string]float64{
@@ -112,6 +112,10 @@ type Settings struct {
 	// 桌面 App 的资产由 Wails 内嵌服务，不经此开关；REST API 也不受影响。
 	// 默认关：管理走 App（事件直达形态），网页仅按需临时打开。
 	AdminWebEnabled bool `json:"admin_web_enabled"`
+	// PreopenBlankTab extension 源分配会话时是否预开一个 about:blank 标签页。
+	// 默认开（保持既有行为）；关闭后 alloc 不再堆空白 tab，由客户端首个
+	// Target.createTarget 夹带 abSession 归组。仅影响 extension 源，standalone 不变。
+	PreopenBlankTab bool `json:"preopen_blank_tab"`
 	// AgentBrowserBinary agent-browser 二进制覆盖路径（空 = 自动解析：
 	// App 内嵌 bundled → PATH）。桌面 App 的内嵌集成用——CLI daemon
 	// 忽略此键（自己就在 PATH 世界里）。
@@ -241,9 +245,10 @@ func Defaults() Settings {
 			DefaultSource: SourceStandalone,
 			Rules:         []SourceRoute{{Prefix: "ext-", Source: SourceExtension}},
 		},
-		ControlPort:  9224,
-		WsPort:       9225,
-		PortsEnabled: true,
+		ControlPort:     9224,
+		WsPort:          9225,
+		PortsEnabled:    true,
+		PreopenBlankTab: true,
 	}
 }
 
@@ -516,12 +521,7 @@ func load(path string) Settings {
 	if v, ok := raw["ws_port"].(float64); ok && validPort(int(v)) {
 		out.WsPort = int(v)
 	}
-	if v, ok := raw["admin_web_enabled"].(bool); ok {
-		out.AdminWebEnabled = v
-	}
-	if v, ok := raw["ports_enabled"].(bool); ok {
-		out.PortsEnabled = v
-	}
+	applyBoolSettings(raw, &out)
 	if v, ok := raw["agent_browser_binary"].(string); ok {
 		out.AgentBrowserBinary = strings.TrimSpace(v)
 	}
@@ -688,16 +688,7 @@ func (s *Store) Update(patch map[string]any) (Settings, error) {
 			current.Rewrites = rules
 			continue
 		}
-		if key == "ports_enabled" {
-			if b, isBool := value.(bool); isBool {
-				current.PortsEnabled = b
-			}
-			continue
-		}
-		if key == "admin_web_enabled" {
-			if b, isBool := value.(bool); isBool {
-				current.AdminWebEnabled = b
-			}
+		if applyBoolPatch(key, value, &current) {
 			continue
 		}
 		if key == "agent_browser_binary" {
@@ -759,6 +750,7 @@ func (s *Store) Update(patch map[string]any) (Settings, error) {
 		"ws_port", current.WsPort,
 		"ports_enabled", current.PortsEnabled,
 		"admin_web_enabled", current.AdminWebEnabled,
+		"preopen_blank_tab", current.PreopenBlankTab,
 		"default_source", current.Routing.DefaultSource,
 		"endpoints", len(current.Endpoints),
 	)

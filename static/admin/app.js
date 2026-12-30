@@ -14,6 +14,8 @@ function tr(lang, key, params) {
   return window.CDPROXY_I18N ? window.CDPROXY_I18N.t(lang, key, params) : key;
 }
 
+const BOOL_SETTING_KEYS = ["ports_enabled", "admin_web_enabled", "preopen_blank_tab"];
+
 function defaultRewrites(lang) {
   const L = lang || "zh";
   return [
@@ -219,6 +221,7 @@ function admin() {
       ws_port: null,
       ports_enabled: null,
       admin_web_enabled: null,
+      preopen_blank_tab: null,
     },
     savedAt: "",
 
@@ -598,8 +601,7 @@ function admin() {
       this.form.keeper_idle_shutdown_seconds = s.keeper_idle_shutdown_seconds;
       this.form.control_port = s.control_port;
       this.form.ws_port = s.ws_port;
-      this.form.ports_enabled = s.ports_enabled;
-      this.form.admin_web_enabled = s.admin_web_enabled;
+      for (const k of BOOL_SETTING_KEYS) this.form[k] = s[k];
     },
 
     syncAllFromSettings(s) {
@@ -1812,8 +1814,7 @@ function admin() {
         Number(this.form.keeper_idle_shutdown_seconds ?? s.keeper_idle_shutdown_seconds) !== s.keeper_idle_shutdown_seconds ||
         Number(this.form.control_port) !== s.control_port ||
         Number(this.form.ws_port) !== s.ws_port ||
-        this.form.ports_enabled !== s.ports_enabled ||
-        this.form.admin_web_enabled !== s.admin_web_enabled
+        BOOL_SETTING_KEYS.some((k) => this.form[k] !== s[k])
       );
     },
     resetSettingsForm() {
@@ -1828,8 +1829,7 @@ function admin() {
           keeper_idle_shutdown_seconds: Number(this.form.keeper_idle_shutdown_seconds),
           control_port: Number(this.form.control_port),
           ws_port: Number(this.form.ws_port),
-          ports_enabled: !!this.form.ports_enabled,
-          admin_web_enabled: !!this.form.admin_web_enabled,
+          ...Object.fromEntries(BOOL_SETTING_KEYS.map((k) => [k, !!this.form[k]])),
         });
         this.syncAllFromSettings(updated);
         this.savedAt = new Date().toLocaleTimeString();

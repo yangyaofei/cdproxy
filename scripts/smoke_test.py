@@ -2,6 +2,7 @@
 """端到端冒烟测试：双会话隔离 + attach/eval + 释放清理。
 
 前置：服务未运行也可跑（会先拉起）。Chrome 由 keeper 管理。
+说明：preopen_blank_tab 仅作用于 extension 源，本脚本 standalone 预开行为不受影响。
 判定：
   T1 两会话 getTargets 完全隔离（各只见自己预开的 tab）
   T2 各自 createTarget 后仍隔离

@@ -12,9 +12,10 @@ T0 会把 downstream_mode 切到 extension（走 Admin 同款 PUT /settings 路�
 顺带验证在线切换）；测试结束切回 chrome。
 
 判定（与 smoke_test.py 逐条对齐）：
-  T0 前置：扩展已回连 + 在线切到 extension 生效
-  T1 两会话 getTargets 完全隔离（各只见自己预开的 tab）
-  T2 各自 createTarget 后仍隔离
+  T0 前置：扩展已回连 + 在线切到 extension 生效（并读取 GET /settings 的
+     preopen_blank_tab 决定 T1/T2 分支：true=预开空白 tab；false=零预开）
+  T1 alloc 后隔离（preopen_blank_tab=true 各 1 个预开 tab；false 各 0 tab）
+  T2 各自 createTarget 后仍隔离（true 各 2 个；false 各 1 个，归组就绪无竞态）
   T3 attach + Runtime.evaluate 全链路（6*7=42）
   T4 越权 closeTarget 被拒（error 响应）
   T5 release 后名下 tab 被关（宿主浏览器里真的关掉）
@@ -134,6 +135,10 @@ class Client:
 
 async def main() -> int:
     """跑八项判定（T0 前置 + 六项语义 + T7 切换语义），全过返回 0。"""
+    settings = http_get("/settings")
+    preopen = bool(settings.get("preopen_blank_tab", True))
+    print(f"[settings] preopen_blank_tab={preopen}")
+
     # T0 前置：扩展已回连 + 在线切到 extension（走 Admin 同款路径）
     status = http_get("/status")
     down = status.get("sources", {})
@@ -151,15 +156,19 @@ async def main() -> int:
                websockets.connect(b["cdpUrl"], max_size=2**26) as wsb:
         ca, cb = Client(wsa), Client(wsb)
 
-        # T1 预开 tab 隔离
+        # T1 alloc 后隔离（按 preopen_blank_tab 分支）
         ga = (await ca.call("Target.getTargets"))["result"]["targetInfos"]
         gb = (await cb.call("Target.getTargets"))["result"]["targetInfos"]
         ta = {t["targetId"] for t in ga}
         tb = {t["targetId"] for t in gb}
-        assert len(ta) == 1 and len(tb) == 1 and ta != tb, f"T1 失败: {ta} vs {tb}"
-        print("T1 ✓ 预开 tab 隔离（各 1 个，无交集）")
+        if preopen:
+            assert len(ta) == 1 and len(tb) == 1 and ta != tb, f"T1 失败: {ta} vs {tb}"
+            print("T1 ✓ 预开 tab 隔离（各 1 个，无交集）")
+        else:
+            assert len(ta) == 0 and len(tb) == 0, f"T1 失败: 关闭预开后 alloc 应各 0 tab: {ta} vs {tb}"
+            print("T1 ✓ 关闭预开：alloc 后两会话各 0 tab")
 
-        # T2 各自再开 tab 仍隔离
+        # T2 各自再开 tab 仍隔离（关闭预开时首个 createTarget 即归组）
         ra = await ca.call("Target.createTarget", {"url": "about:blank?A2"})
         rb = await cb.call("Target.createTarget", {"url": "about:blank?B2"})
         ga = (await ca.call("Target.getTargets"))["result"]["targetInfos"]
@@ -167,8 +176,12 @@ async def main() -> int:
         ta = {t["targetId"] for t in ga}
         tb = {t["targetId"] for t in gb}
         assert ra["result"]["targetId"] in ta and rb["result"]["targetId"] in tb
-        assert len(ta) == 2 and len(tb) == 2 and not (ta & tb), f"T2 失败: {ta} vs {tb}"
-        print("T2 ✓ createTarget 归属正确且仍隔离（各 2 个）")
+        if preopen:
+            assert len(ta) == 2 and len(tb) == 2 and not (ta & tb), f"T2 失败: {ta} vs {tb}"
+            print("T2 ✓ createTarget 归属正确且仍隔离（各 2 个）")
+        else:
+            assert len(ta) == 1 and len(tb) == 1 and not (ta & tb), f"T2 失败: {ta} vs {tb}"
+            print("T2 ✓ 关闭预开：各自 createTarget 后各 1 tab，归组就绪且完全隔离")
 
         # T3 attach + eval 全链路（经 chrome.debugger 仿真会话）
         att = await ca.call("Target.attachToTarget", {"targetId": next(iter(ta)), "flatten": True})

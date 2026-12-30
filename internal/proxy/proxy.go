@@ -479,18 +479,7 @@ func (p *Proxy) AllocSession(name, explicitSource string) (string, error) {
 	}
 	if preopen {
 		// 仅全新（或改绑）会话预开后台 tab；复用路径沿用既有 tab（避免每次 launch 泄漏一个）
-		preopenParams := map[string]any{"url": "about:blank", "background": true}
-		if mode == dsExtension {
-			// 扩展的 createTarget 应答要等归组完成（首个组创建数十毫秒），
-			// fire-and-forget 会让客户端紧随的 getTargets 跑在归属记录之前
-			// （T1 竞态实测复现）。同步等应答：alloc 返回时 tab 已归属。
-			preopenParams["abSession"] = name // 扩展据此归组
-			if err := p.dsCommandSync(sess, "Target.createTarget", preopenParams, "create", 3*time.Second); err != nil {
-				p.log.Error("预开 tab 失败（会话仍可用，首个命令会开新 tab）", "session", name, "err", err)
-			}
-		} else if err := p.dsCommand(sess, 0, false, "Target.createTarget", preopenParams, "create"); err != nil {
-			p.log.Error("预开 tab 失败（会话仍可用，首个命令会开新 tab）", "session", name, "err", err)
-		}
+		p.preopenSessionTab(sess, name, mode, cfg)
 		p.scheduleReap(sess, p.store.Get().AllocReapSeconds)
 	}
 	return fmt.Sprintf("ws://127.0.0.1:%d/cdp/%s", p.wsPort, sess.Token), nil

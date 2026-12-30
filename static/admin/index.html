@@ -1368,14 +1368,14 @@
                     </tr>
                     <tr :class="isSettingDirty('admin_web_enabled') ? 'is-dirty' : ''">
                       <td><label for="s-adminweb" x-text="t('set.admin_web')"></label><span class="dirty-pill" x-show="isSettingDirty('admin_web_enabled')" x-text="t('set.modified')"></span></td>
-                      <td>
-                        <div class="rowflex">
+                      <td><div class="rowflex">
                           <label class="switch"><input id="s-adminweb" type="checkbox" x-model="form.admin_web_enabled"><span class="track"></span></label>
                           <span class="bdg" :class="form.admin_web_enabled ? 'ok' : 'idle'" x-text="form.admin_web_enabled ? t('set.admin_web_on') : t('set.admin_web_off')"></span>
                         </div>
                         <div class="field-help" x-html="t('set.admin_web_help')"></div>
                       </td>
                     </tr>
+                    <tr :class="isSettingDirty('preopen_blank_tab') ? 'is-dirty' : ''"><td><label for="s-preopen" x-text="t('set.preopen_blank_tab')"></label><span class="dirty-pill" x-show="isSettingDirty('preopen_blank_tab')" x-text="t('set.modified')"></span></td><td><div class="rowflex"><label class="switch"><input id="s-preopen" type="checkbox" x-model="form.preopen_blank_tab"><span class="track"></span></label><span class="bdg" :class="form.preopen_blank_tab ? 'ok' : 'idle'" x-text="form.preopen_blank_tab ? t('set.preopen_on') : t('set.preopen_off')"></span></div><div class="field-help" x-text="t('set.preopen_help')"></div></td></tr>
                   </table>
                   <div class="save-bar">
                     <button class="primary sm" @click="saveSettings()" :disabled="saving.settings || !dirty()">
