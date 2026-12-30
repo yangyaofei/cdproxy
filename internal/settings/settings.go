@@ -544,11 +544,11 @@ func load(path string) Settings {
 	return out
 }
 
-// Get 返回当前设置快照。
+// Get 返回当前设置深拷贝快照（切片与映射均复制，外部修改不影响内部状态）。
 func (s *Store) Get() Settings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.settings
+	return cloneSettings(s.settings)
 }
 
 // Update 合并式更新（未知键 422 报错，数值越下限钳制，非法枚举忽略），
@@ -743,7 +743,7 @@ func (s *Store) Update(patch map[string]any) (Settings, error) {
 	s.settings = current
 	if err := save(s.path, current); err != nil {
 		slog.Error("settings 存盘失败", "path", s.path, "err", err)
-		return current, err
+		return cloneSettings(current), err
 	}
 	slog.Info("设置已更新",
 		"control_port", current.ControlPort,
@@ -754,7 +754,7 @@ func (s *Store) Update(patch map[string]any) (Settings, error) {
 		"default_source", current.Routing.DefaultSource,
 		"endpoints", len(current.Endpoints),
 	)
-	return current, nil
+	return cloneSettings(current), nil
 }
 
 // save 原子写盘（临时文件 + 0600 仅属主可读 + rename）。
@@ -784,7 +784,7 @@ func (s *Store) ResetExtensionToken() Settings {
 		slog.Error("settings 存盘失败", "path", s.path, "err", err)
 	}
 	slog.Info("已重置扩展令牌（旧令牌吊销）")
-	return s.settings
+	return cloneSettings(s.settings)
 }
 
 // ResetAllocToken 重置 POST /sessions 准入令牌（旧令牌立即失效）。
@@ -796,12 +796,11 @@ func (s *Store) ResetAllocToken() Settings {
 		slog.Error("settings 存盘失败", "path", s.path, "err", err)
 	}
 	slog.Info("已重置分配令牌（旧令牌吊销）")
-	return s.settings
+	return cloneSettings(s.settings)
 }
 
-// ResetEndpointToken 重置接入点令牌（旧令牌立即失效）。写时复制：
-// Get/Update 返回的快照与内部切片共享底层数组，原地改写会让读者看到
-// 变化（数据竞争）——重建新切片替换。
+// ResetEndpointToken 重置接入点令牌（旧令牌立即失效）。重建新切片替换内部
+// 端点表，不原地改写已有快照。
 func (s *Store) ResetEndpointToken(path string) (Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -815,7 +814,7 @@ func (s *Store) ResetEndpointToken(path string) (Settings, error) {
 				return Settings{}, err
 			}
 			slog.Info("已重置接入点令牌（旧令牌吊销）", "path", path)
-			return s.settings, nil
+			return cloneSettings(s.settings), nil
 		}
 	}
 	return Settings{}, fmt.Errorf("接入点不存在: %s", path)
