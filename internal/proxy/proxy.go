@@ -1785,6 +1785,7 @@ func (p *Proxy) onDsEvent(msg map[string]any, kind string) {
 }
 
 // copyFileAtomic 将下载完成的本机文件原子复制到目标路径（不修改/删除源文件）。
+// 临时文件用 os.CreateTemp 生成唯一名，避免并发复制到同一目标时互相覆盖或误删。
 func copyFileAtomic(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
@@ -1794,9 +1795,15 @@ func copyFileAtomic(src, dst string) error {
 		return err
 	}
 	defer func() { _ = in.Close() }()
-	tmp := dst + ".cdproxy.tmp"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	out, err := os.CreateTemp(filepath.Dir(dst), filepath.Base(dst)+".cdproxy-*.tmp")
 	if err != nil {
+		return err
+	}
+	tmp := out.Name()
+	// CreateTemp 固定 0600，这里恢复与原 OpenFile(0o644) 一致的权限。
+	if err := out.Chmod(0o644); err != nil {
+		_ = out.Close()
+		_ = os.Remove(tmp)
 		return err
 	}
 	if _, err := io.Copy(out, in); err != nil {
