@@ -828,7 +828,7 @@ func (p *Proxy) onUpstreamMessage(sess *state.Session, data []byte) {
 	// 可配置改写规则（settings.rewrites，默认=「不抢焦点」+ 基座保护）
 	outcome := applyUpstreamRules(p.store.Get().Rewrites, method, params)
 	if outcome.Stop {
-		p.finishStoppedRule(sess, upIDf, hasID, method, msg["id"], inSnap, outcome)
+		p.finishStoppedRule(sess, upIDf, hasID, method, msg, inSnap, outcome)
 		return
 	}
 	delta := outcome.Delta
@@ -1559,7 +1559,7 @@ func (p *Proxy) onDsResponse(msg map[string]any) {
 		}
 	case "attach":
 		if sid, _ := result["sessionId"].(string); sid != "" {
-			p.st.BindDsSession(entry.Sess, sid, "")
+			p.bindAttachResponse(entry.Sess, sid)
 		}
 	case "gettargets":
 		if infos, ok := result["targetInfos"].([]any); ok {
@@ -1621,7 +1621,7 @@ func (p *Proxy) onDsEvent(msg map[string]any, kind string) {
 					if ti, ok := params["targetInfo"].(map[string]any); ok {
 						childTid, _ = ti["targetId"].(string)
 					}
-					p.st.BindDsSession(sess, childSid, childTid)
+					p.bindAttachedTarget(sess, childSid, childTid, params["targetInfo"])
 				}
 			}
 			// 记录子帧归属（供子帧触发 Browser.downloadWillBegin 时反查会话）
@@ -1667,7 +1667,7 @@ func (p *Proxy) onDsEvent(msg map[string]any, kind string) {
 		tid, _ := ti["targetId"].(string)
 		sid, _ := params["sessionId"].(string)
 		if owner := p.st.OwnerOf(tid); owner != nil && owner.Downstream() == kind && sid != "" {
-			p.st.BindDsSession(owner, sid, tid)
+			p.bindAttachedTarget(owner, sid, tid, ti)
 			p.ilog.Append(interlog.Entry{Dir: "down", Kind: "event", Session: owner.Name,
 				Method: method, Action: "routed", TargetID: tid, In: interlog.Safe(ti)})
 			p.sendTo(owner, msg)

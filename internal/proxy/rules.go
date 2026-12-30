@@ -103,15 +103,16 @@ func applyUpstreamRules(rules []settings.RewriteRule, method string, params map[
 }
 
 // finishStoppedRule 处理被规则链拦截（fake 假成功或 deny 拒绝报错）的上游命令。
-func (p *Proxy) finishStoppedRule(sess *state.Session, upIDf float64, hasID bool, method string, rawID any, inSnap any, outcome ruleOutcome) {
+func (p *Proxy) finishStoppedRule(sess *state.Session, upIDf float64, hasID bool, method string, msg map[string]any, inSnap any, outcome ruleOutcome) {
 	p.ilog.Append(interlog.Entry{Dir: "up", Kind: "cmd", Session: sess.Name, Method: method,
-		UpID: rawID, Action: outcome.Action, In: inSnap, Delta: outcome.Delta})
+		UpID: msg["id"], Action: outcome.Action, In: inSnap, Delta: outcome.Delta})
 	if outcome.Deny {
 		p.reject(sess, upIDf, hasID, outcome.ErrorMessage)
 		p.log.Warn("已拒绝上游命令（安全规则）", "session", sess.Name, "method", method)
 		return
 	}
 	p.fakeSuccess(sess, upIDf, hasID, method)
+	p.focusAfterStoppedRule(sess, method, msg, outcome)
 	if outcome.Action == "base-guard" {
 		p.log.Warn("已拦截 Browser.close（基座保护）", "session", sess.Name)
 	}
