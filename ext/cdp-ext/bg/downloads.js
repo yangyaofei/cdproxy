@@ -58,6 +58,13 @@ function stripChromeDupSuffix(name) {
   return name.replace(/ \(\d+\)(\.[^.]+)?$/, "$1");
 }
 
+function positiveBytes(...values) {
+  for (const v of values) {
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) return v;
+  }
+  return 0;
+}
+
 export function matchChromeDownloadScore(rec, item) {
   if (!item) return 0;
   if (rec.url && (item.url === rec.url || item.finalUrl === rec.url)) return 3;
@@ -220,6 +227,7 @@ export function handlePageDownloadProgress(params) {
     return;
   }
   if (st === "canceled") {
+    if (rec.completing) return;
     finalizeDownload(rec, "canceled", params.totalBytes, params.receivedBytes, "");
     return;
   }
@@ -227,18 +235,24 @@ export function handlePageDownloadProgress(params) {
     if (rec.completing) return;
     rec.completing = true;
     (async () => {
-      if (rec.deny || rec.canceledRequested) {
-        if (rec.downloadId === null && chrome.downloads) {
-          await resolveDownloadDiskPath(rec);
+      try {
+        if (rec.deny || rec.canceledRequested) {
+          if (rec.downloadId === null && chrome.downloads) {
+            await resolveDownloadDiskPath(rec);
+          }
+          if (rec.downloadId !== null) {
+            await cancelChromeDownload(rec.downloadId, rec.deny);
+          }
+          finalizeDownload(rec, "canceled", params.totalBytes, params.receivedBytes, "");
+          return;
         }
-        if (rec.downloadId !== null) {
-          await cancelChromeDownload(rec.downloadId, rec.deny);
-        }
-        finalizeDownload(rec, "canceled", params.totalBytes, params.receivedBytes, "");
-        return;
+        const diskPath = await resolveDownloadDiskPath(rec);
+        finalizeDownload(rec, "completed", params.totalBytes, params.receivedBytes, diskPath);
+      } catch (err) {
+        console.warn("[cdp-ext] 下载完成处理异常，等待后续事件兜底", err);
+      } finally {
+        if (!rec.finished) rec.completing = false;
       }
-      const diskPath = await resolveDownloadDiskPath(rec);
-      finalizeDownload(rec, "completed", params.totalBytes, params.receivedBytes, diskPath);
     })();
   }
 }
@@ -304,6 +318,31 @@ export function registerDownloadListeners() {
     if (!rec) return;
     if (delta.filename && delta.filename.current) {
       rec.filename = delta.filename.current;
+    }
+    if (
+      delta.state &&
+      delta.state.current === "complete" &&
+      !rec.finished &&
+      !rec.completing &&
+      !rec.deny &&
+      !rec.canceledRequested
+    ) {
+      rec.completing = true;
+      (async () => {
+        try {
+          const diskPath = await resolveDownloadDiskPath(rec);
+          const items = await chrome.downloads.search({ id: delta.id }).catch(() => []);
+          const it = items?.[0];
+          const totalBytes = positiveBytes(it?.totalBytes, it?.fileSize, it?.bytesReceived);
+          const receivedBytes = positiveBytes(it?.bytesReceived, it?.fileSize, totalBytes);
+          finalizeDownload(rec, "completed", totalBytes, receivedBytes, diskPath);
+        } catch (err) {
+          console.warn("[cdp-ext] 下载完成事件处理异常，等待后续事件兜底", err);
+        } finally {
+          if (!rec.finished) rec.completing = false;
+        }
+      })();
+      return;
     }
     if (delta.state && delta.state.current === "interrupted" && !rec.finished && !rec.completing) {
       setTimeout(() => {
