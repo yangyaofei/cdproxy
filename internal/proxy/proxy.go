@@ -479,19 +479,8 @@ func (p *Proxy) AllocSession(name, explicitSource string) (string, error) {
 	}
 	if preopen {
 		// 仅全新（或改绑）会话预开后台 tab；复用路径沿用既有 tab（避免每次 launch 泄漏一个）
-		preopenParams := map[string]any{"url": "about:blank", "background": true}
-		if mode == dsExtension {
-			// 扩展的 createTarget 应答要等归组完成（首个组创建数十毫秒），
-			// fire-and-forget 会让客户端紧随的 getTargets 跑在归属记录之前
-			// （T1 竞态实测复现）。同步等应答：alloc 返回时 tab 已归属。
-			preopenParams["abSession"] = name // 扩展据此归组
-			if err := p.dsCommandSync(sess, "Target.createTarget", preopenParams, "create", 3*time.Second); err != nil {
-				p.log.Error("预开 tab 失败（会话仍可用，首个命令会开新 tab）", "session", name, "err", err)
-			}
-		} else if err := p.dsCommand(sess, 0, false, "Target.createTarget", preopenParams, "create"); err != nil {
-			p.log.Error("预开 tab 失败（会话仍可用，首个命令会开新 tab）", "session", name, "err", err)
-		}
-		p.scheduleReap(sess, p.store.Get().AllocReapSeconds)
+		p.preopenSessionTab(sess, name, mode, cfg)
+		p.scheduleReap(sess, cfg.AllocReapSeconds)
 	}
 	return fmt.Sprintf("ws://127.0.0.1:%d/cdp/%s", p.wsPort, sess.Token), nil
 }
@@ -828,7 +817,7 @@ func (p *Proxy) onUpstreamMessage(sess *state.Session, data []byte) {
 	// 可配置改写规则（settings.rewrites，默认=「不抢焦点」+ 基座保护）
 	outcome := applyUpstreamRules(p.store.Get().Rewrites, method, params)
 	if outcome.Stop {
-		p.finishStoppedRule(sess, upIDf, hasID, method, msg["id"], inSnap, outcome)
+		p.finishStoppedRule(sess, upIDf, hasID, method, msg, inSnap, outcome)
 		return
 	}
 	delta := outcome.Delta
@@ -1559,7 +1548,7 @@ func (p *Proxy) onDsResponse(msg map[string]any) {
 		}
 	case "attach":
 		if sid, _ := result["sessionId"].(string); sid != "" {
-			p.st.BindDsSession(entry.Sess, sid, "")
+			p.bindAttachResponse(entry.Sess, sid, entry.Method)
 		}
 	case "gettargets":
 		if infos, ok := result["targetInfos"].([]any); ok {
@@ -1621,7 +1610,7 @@ func (p *Proxy) onDsEvent(msg map[string]any, kind string) {
 					if ti, ok := params["targetInfo"].(map[string]any); ok {
 						childTid, _ = ti["targetId"].(string)
 					}
-					p.st.BindDsSession(sess, childSid, childTid)
+					p.bindAttachedTarget(sess, childSid, childTid, params["targetInfo"])
 				}
 			}
 			// 记录子帧归属（供子帧触发 Browser.downloadWillBegin 时反查会话）
@@ -1667,7 +1656,7 @@ func (p *Proxy) onDsEvent(msg map[string]any, kind string) {
 		tid, _ := ti["targetId"].(string)
 		sid, _ := params["sessionId"].(string)
 		if owner := p.st.OwnerOf(tid); owner != nil && owner.Downstream() == kind && sid != "" {
-			p.st.BindDsSession(owner, sid, tid)
+			p.bindAttachedTarget(owner, sid, tid, ti)
 			p.ilog.Append(interlog.Entry{Dir: "down", Kind: "event", Session: owner.Name,
 				Method: method, Action: "routed", TargetID: tid, In: interlog.Safe(ti)})
 			p.sendTo(owner, msg)
@@ -1796,6 +1785,7 @@ func (p *Proxy) onDsEvent(msg map[string]any, kind string) {
 }
 
 // copyFileAtomic 将下载完成的本机文件原子复制到目标路径（不修改/删除源文件）。
+// 临时文件用 os.CreateTemp 生成唯一名，避免并发复制到同一目标时互相覆盖或误删。
 func copyFileAtomic(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
@@ -1805,9 +1795,15 @@ func copyFileAtomic(src, dst string) error {
 		return err
 	}
 	defer func() { _ = in.Close() }()
-	tmp := dst + ".cdproxy.tmp"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	out, err := os.CreateTemp(filepath.Dir(dst), filepath.Base(dst)+".cdproxy-*.tmp")
 	if err != nil {
+		return err
+	}
+	tmp := out.Name()
+	// CreateTemp 固定 0600，这里恢复与原 OpenFile(0o644) 一致的权限。
+	if err := out.Chmod(0o644); err != nil {
+		_ = out.Close()
+		_ = os.Remove(tmp)
 		return err
 	}
 	if _, err := io.Copy(out, in); err != nil {

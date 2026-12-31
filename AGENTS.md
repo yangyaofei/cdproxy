@@ -22,11 +22,11 @@ Go 主实现模块（生产 CLI 与桌面 App 共用内核；旧 Python `src/` �
 | 模块 | 职责 | 必读顶部注释 | 红线 |
 |---|---|---|---|
 | `internal/core` | 引擎编排：settings/interlog/keeper 配置/proxy/control 组装 + 监听生命周期（端口重绑/开关） | `internal/core/core.go` | CLI 与桌面 App 共用；重绑不得丢会话/令牌状态 |
-| `internal/proxy` | 标准 CDP HTTP 发现（`/json/version`、`/json/list`）与 WS 网关（`cdp_gateway.go`：`[/{standalone\|extension}][/session/{id}][/{token}]`，Token 反向识别 + 前缀严格交叉校验 + `Host`/`Origin` 原生防线 + 匿名 1 WS = 1 会话）+ 上游改写规则引擎（`rules.go`：`rewrite`/`fake`/`deny` 三动作，含可选 Layer-2 安全拒绝 `-32000`）+ 双源链路 | `internal/proxy/proxy.go` | 协议语义改动必须过 `scripts/smoke_test.py` 全部六项 |
+| `internal/proxy` | 标准 CDP HTTP 发现（`/json/version`、`/json/list`）与 WS 网关（`cdp_gateway.go`：`[/{standalone\|extension}][/session/{id}][/{token}]`，Token 反向识别 + 前缀严格交叉校验 + `Host`/`Origin` 原生防线 + 匿名 1 WS = 1 会话）+ 上游改写规则引擎（`rules.go`：`rewrite`/`fake`/`deny` 三动作，含可选 Layer-2 安全拒绝 `-32000`）+ 后台会话虚拟焦点仿真（`focus_emulation.go`：`Page.bringToFront`/`Target.activateTarget` 假成功后补发 `Emulation.setFocusEmulationEnabled`）+ 会话预开空白 tab（`preopen.go`：extension 源受 `preopen_blank_tab` 控制，关闭后零预开，由客户端首个 `createTarget` 归组）+ 双源链路 | `internal/proxy/proxy.go` | 协议语义改动必须过 `scripts/smoke_test.py` 全部六项 |
 | `internal/state` | 归属表 / 会话表 / sid 绑定 / pending 组 | `internal/state/state.go` | 不做 IO |
 | `internal/control` | HTTP 控制面（`auth.go`：Wails 进程内 `InternalHandler` 信任直通，外部 TCP `9224` 除 `/health` 外统一强校验 `alloc_token`）+ Admin 静态页 + `/versions` + `/integrations/agent-browser`；端口变更异步重绑 | `internal/control/control.go` | 不写业务，只转发调用；外部 TCP 不得裸奔暴露令牌；改写 `~/.agent-browser/config.json` 前必须自动备份 |
 | `internal/plugin` | `agent-browser.plugin.v1` stdio provider 协议实现（CLI 与桌面 App 共用；读本地 `0600` `settings.json` 取端口与 `alloc_token`，服务未起时后台自启） | `internal/plugin/plugin.go` | 不得弹出桌面窗口 |
-| `internal/settings` | 运行时设置（单文件 `0600` `settings.json`，内置 `default`/`standalone`/`extension` 三条标准入口、固定会话令牌及 `safety_rules.go` 可选安全拒绝预设，在线生效） | `internal/settings/settings.go` | 端口互斥校验；越下限钳制；不得在日志打印明文令牌 |
+| `internal/settings` | 运行时设置（单文件 `0600` `settings.json`，内置 `default`/`standalone`/`extension` 三条标准入口、固定会话令牌及 `safety_rules.go` 可选安全拒绝预设，`bool_settings.go` 集中管理 `preopen_blank_tab` 等布尔开关，`clone.go` 为 `Store` 快照提供深拷贝，在线生效） | `internal/settings/settings.go` | 端口互斥校验；越下限钳制；不得在日志打印明文令牌 |
 | `internal/keeper` | Chrome 基座探活/冷启动/精确停止 + `agent-browser` 唯一解析链 | `internal/keeper/keeper.go` | 绝不允许无差别 killall/pkill |
 | `internal/httputil` | 下载与版本检查共享 HTTP 客户端（拆分阶段超时、无整包死限、显式 UA、429/5xx 退避重试） | `internal/httputil/client.go` | `Client.Timeout` 恒为 0，由调用方 context 控制总时长 |
 | `internal/interlog` | per-session CDP 交互日志（落盘 + 内存环形） | `internal/interlog/interlog.go` | — |
@@ -147,7 +147,7 @@ Admin 页：服务起来后开 `http://127.0.0.1:9224/`（状态/会话释放/�
 | 冒烟 | `scripts/smoke_test.py` 六项判定（`ABP_CONTROL` 可换端口） | 服务 + 真实 Chrome | 改 proxy/keeper 后必跑 |
 | 事件准入 | `scripts/ext_event_gate_test.mjs`（G1-G5：组外 tab 静默/预开归属就绪/组内事件照常/建关对称/无主日志恒空） | 服务+浏览器 | 改 sw.js 事件路径或 proxy 事件路由后必跑 |
 | 接入点冒烟 | `scripts/ext_endpoint_test.mjs`（E0-E8：端点直连双源/错 token 401/Bearer 等价/重置吊销/自定义端点/顶替/无令牌 401；依赖 `npm --prefix var/pwtest i ws`） | 服务 | 改接入点/认证逻辑后必跑 |
-| 扩展冒烟 | `scripts/ext_smoke_test.py`（T0–T7：含在线切默认源与平滑切换语义，服务需 /ext 可达 + 浏览器装 cdp-ext；测试实例需 `PUT /settings {"sources":{"token":"dev"}}` 对齐测试扩展默认令牌） | 服务 + 浏览器装 cdp-ext | 改扩展/proxy 转发后必跑 |
+| 扩展冒烟 | `scripts/ext_smoke_test.py`（T0–T7：含在线切默认源与平滑切换语义，T1/T2 按 `preopen_blank_tab` 分支：true 各 1 / 2 个预开 tab 隔离；false alloc 后各 0 tab、各自 createTarget 后各 1 tab 且隔离，服务需 /ext 可达 + 浏览器装 cdp-ext；测试实例需 `PUT /settings {"sources":{"token":"dev"}}` 对齐测试扩展默认令牌） | 服务 + 浏览器装 cdp-ext | 改扩展/proxy 转发后必跑 |
 | 韧性 E2E | `scripts/ext_restart_test.mjs`（R1–R3：SW target 关闭→持久化+restore 同 sid 续接；模拟点「取消」软休眠→懒重挂；死 sid 诚实报错，16 项） | 同上 + 浏览器带调试端口 | 改 sw.js 会话表/持久化/休眠语义后必跑 |
 | 标签组 E2E | `scripts/ext_group_test.mjs`（G1–G8：自动入组/拖入归属/真关/拖出收回/三策略 release/墓碑复活/整组认领；SW eval 模拟用户组操作） | 同上 + 浏览器带调试端口 | 改组/归属/release 语义后必跑 |
 | 冷启动孤儿 E2E | `scripts/ext_cold_test.mjs`（C1–C5：清持久化+杀 SW 冷启动 → gstate 重建无孤儿；墓碑复活认领） | 同上 | 改 gstate/冷启动语义后必跑 |

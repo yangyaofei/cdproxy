@@ -2,10 +2,11 @@
 """端到端冒烟测试：双会话隔离 + attach/eval + 释放清理。
 
 前置：服务未运行也可跑（会先拉起）。Chrome 由 keeper 管理。
+说明：preopen_blank_tab 仅作用于 extension 源，本脚本 standalone 预开行为不受影响。
 判定：
   T1 两会话 getTargets 完全隔离（各只见自己预开的 tab）
   T2 各自 createTarget 后仍隔离
-  T3 attach + Runtime.evaluate 全链路（1+1=2）
+  T3 attach + Runtime.evaluate 全链路（6*7=42）+ 后台 tab document.hasFocus() 为 True
   T4 越权 closeTarget 被拒（error 响应）
   T5 release 后 tab 被关（getTargets 变空 / targetDestroyed 收到）
   T6 Browser.close 被基座保护拦截（假成功 + Chrome 仍存活）
@@ -135,6 +136,21 @@ async def main() -> int:
             ca.events.append(msg)
         assert got == 42, f"T3 失败: eval 返回 {got}"
         print("T3 ✓ attach + 带 sessionId 的 Runtime.evaluate 全链路（6*7=42）")
+        # 后台会话 tab 页内 document.hasFocus() 也应为真（虚拟焦点仿真生效）
+        await wsa.send(json.dumps({
+            "id": 998, "sessionId": sid,
+            "method": "Runtime.evaluate",
+            "params": {"expression": "document.hasFocus()", "returnByValue": True},
+        }))
+        focused = None
+        for _ in range(10):
+            msg = json.loads(await asyncio.wait_for(wsa.recv(), timeout=10))
+            if msg.get("id") == 998:
+                focused = msg["result"]["result"].get("value")
+                break
+            ca.events.append(msg)
+        assert focused is True, f"T3 失败: document.hasFocus() 返回 {focused!r}（期望 True）"
+        print("T3 ✓ 后台会话 tab document.hasFocus() 为 True")
 
         # T4 越权 closeTarget 被拒
         foreign = next(iter(tb))

@@ -21,7 +21,7 @@ import (
 
 // knownKeys 合法设置键（Update 对未知键显式报错而非静默忽略——配置写错
 // 必须当场暴露，否则调用方以为生效，事后才发现被吞）。
-var knownKeys = []string{"alloc_reap_seconds", "disconnect_reap_seconds", "keeper_idle_shutdown_seconds", "rewrites", "downstream_mode", "ext_token", "sources", "routing", "endpoints", "control_port", "ws_port", "ports_enabled", "admin_web_enabled", "agent_browser_binary"}
+var knownKeys = []string{"alloc_reap_seconds", "disconnect_reap_seconds", "keeper_idle_shutdown_seconds", "rewrites", "downstream_mode", "ext_token", "sources", "routing", "endpoints", "control_port", "ws_port", "ports_enabled", "admin_web_enabled", "preopen_blank_tab", "agent_browser_binary"}
 
 // 各字段的下限（防误配成 0 导致回收风暴）。
 var minValues = map[string]float64{
@@ -112,6 +112,10 @@ type Settings struct {
 	// 桌面 App 的资产由 Wails 内嵌服务，不经此开关；REST API 也不受影响。
 	// 默认关：管理走 App（事件直达形态），网页仅按需临时打开。
 	AdminWebEnabled bool `json:"admin_web_enabled"`
+	// PreopenBlankTab extension 源分配会话时是否预开一个 about:blank 标签页。
+	// 默认开（保持既有行为）；关闭后 alloc 不再堆空白 tab，由客户端首个
+	// Target.createTarget 夹带 abSession 归组。仅影响 extension 源，standalone 不变。
+	PreopenBlankTab bool `json:"preopen_blank_tab"`
 	// AgentBrowserBinary agent-browser 二进制覆盖路径（空 = 自动解析：
 	// App 内嵌 bundled → PATH）。桌面 App 的内嵌集成用——CLI daemon
 	// 忽略此键（自己就在 PATH 世界里）。
@@ -241,9 +245,10 @@ func Defaults() Settings {
 			DefaultSource: SourceStandalone,
 			Rules:         []SourceRoute{{Prefix: "ext-", Source: SourceExtension}},
 		},
-		ControlPort:  9224,
-		WsPort:       9225,
-		PortsEnabled: true,
+		ControlPort:     9224,
+		WsPort:          9225,
+		PortsEnabled:    true,
+		PreopenBlankTab: true,
 	}
 }
 
@@ -516,12 +521,7 @@ func load(path string) Settings {
 	if v, ok := raw["ws_port"].(float64); ok && validPort(int(v)) {
 		out.WsPort = int(v)
 	}
-	if v, ok := raw["admin_web_enabled"].(bool); ok {
-		out.AdminWebEnabled = v
-	}
-	if v, ok := raw["ports_enabled"].(bool); ok {
-		out.PortsEnabled = v
-	}
+	applyBoolSettings(raw, &out)
 	if v, ok := raw["agent_browser_binary"].(string); ok {
 		out.AgentBrowserBinary = strings.TrimSpace(v)
 	}
@@ -544,11 +544,11 @@ func load(path string) Settings {
 	return out
 }
 
-// Get 返回当前设置快照。
+// Get 返回当前设置深拷贝快照（切片与映射均复制，外部修改不影响内部状态）。
 func (s *Store) Get() Settings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.settings
+	return cloneSettings(s.settings)
 }
 
 // Update 合并式更新（未知键 422 报错，数值越下限钳制，非法枚举忽略），
@@ -688,16 +688,7 @@ func (s *Store) Update(patch map[string]any) (Settings, error) {
 			current.Rewrites = rules
 			continue
 		}
-		if key == "ports_enabled" {
-			if b, isBool := value.(bool); isBool {
-				current.PortsEnabled = b
-			}
-			continue
-		}
-		if key == "admin_web_enabled" {
-			if b, isBool := value.(bool); isBool {
-				current.AdminWebEnabled = b
-			}
+		if applyBoolPatch(key, value, &current) {
 			continue
 		}
 		if key == "agent_browser_binary" {
@@ -752,17 +743,18 @@ func (s *Store) Update(patch map[string]any) (Settings, error) {
 	s.settings = current
 	if err := save(s.path, current); err != nil {
 		slog.Error("settings 存盘失败", "path", s.path, "err", err)
-		return current, err
+		return cloneSettings(current), err
 	}
 	slog.Info("设置已更新",
 		"control_port", current.ControlPort,
 		"ws_port", current.WsPort,
 		"ports_enabled", current.PortsEnabled,
 		"admin_web_enabled", current.AdminWebEnabled,
+		"preopen_blank_tab", current.PreopenBlankTab,
 		"default_source", current.Routing.DefaultSource,
 		"endpoints", len(current.Endpoints),
 	)
-	return current, nil
+	return cloneSettings(current), nil
 }
 
 // save 原子写盘（临时文件 + 0600 仅属主可读 + rename）。
@@ -792,7 +784,7 @@ func (s *Store) ResetExtensionToken() Settings {
 		slog.Error("settings 存盘失败", "path", s.path, "err", err)
 	}
 	slog.Info("已重置扩展令牌（旧令牌吊销）")
-	return s.settings
+	return cloneSettings(s.settings)
 }
 
 // ResetAllocToken 重置 POST /sessions 准入令牌（旧令牌立即失效）。
@@ -804,12 +796,11 @@ func (s *Store) ResetAllocToken() Settings {
 		slog.Error("settings 存盘失败", "path", s.path, "err", err)
 	}
 	slog.Info("已重置分配令牌（旧令牌吊销）")
-	return s.settings
+	return cloneSettings(s.settings)
 }
 
-// ResetEndpointToken 重置接入点令牌（旧令牌立即失效）。写时复制：
-// Get/Update 返回的快照与内部切片共享底层数组，原地改写会让读者看到
-// 变化（数据竞争）——重建新切片替换。
+// ResetEndpointToken 重置接入点令牌（旧令牌立即失效）。重建新切片替换内部
+// 端点表，不原地改写已有快照。
 func (s *Store) ResetEndpointToken(path string) (Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -823,7 +814,7 @@ func (s *Store) ResetEndpointToken(path string) (Settings, error) {
 				return Settings{}, err
 			}
 			slog.Info("已重置接入点令牌（旧令牌吊销）", "path", path)
-			return s.settings, nil
+			return cloneSettings(s.settings), nil
 		}
 	}
 	return Settings{}, fmt.Errorf("接入点不存在: %s", path)

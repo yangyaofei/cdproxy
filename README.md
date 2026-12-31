@@ -30,6 +30,8 @@ Putting `cdproxy` in the middle solves three things direct CDP connections canno
 | Recent Chrome versions block remote debugging on everyday profiles, or nag with repetitive connection prompts | **Direct connection to your daily Chrome**: install `Cdproxy Connector` once to reuse your logged-in browser without repetitive prompts |
 | Multiple AI tools sharing one browser see, click, or close each other's tabs — or touch your personal tabs | **Per-session isolation & Tab Groups**: every session can only see and touch its own tabs, and leftover tabs are automatically cleaned up after disconnect |
 
+In addition, pages still believe they have focus during background automation: screenshots, animations, and timers do not degrade because their tab is in the background.
+
 ## Sharing Your Everyday Chrome with Native Tab Groups
 
 When multiple AI sessions share your everyday Chrome, `cdproxy` and `Cdproxy Connector` use **Chrome's native color-coded Tab Groups** to draw a clear visual boundary — **each session gets its own colored group** (default prefix `cdproxy:`, such as `cdproxy: research` or `cdproxy: docs`, customizable in the app or extension popup).
@@ -159,7 +161,7 @@ Every common setting is editable directly from the sidebar and takes effect imme
 - **Sessions**: See every active AI session, the tabs it owns, and its step-by-step action log; release any session with one click.
 - **Rewrite Rules**: Inspect or customize background / anti-interruption rules (`rewrite` / `fake` / `deny`; background tab creation, focus-steal suppression, and browser-close protection are enabled by default, plus an optional one-click **Add Safety Guard Rules** preset for `standalone` / third-party targets).
 - **Sources & Endpoints**: Manage both browser modes, set session-name prefix routing (for example, `ext-` sessions automatically go to your everyday Chrome), detect/back up/wire `agent-browser` global config in one click, and copy or reset access tokens.
-- **Settings**: Adjust listening ports, idle cleanup timeouts (60s after disconnect, 10m idle shutdown for the dedicated browser), and data directory.
+- **Settings**: Adjust listening ports, idle cleanup timeouts (60s after disconnect, 10m idle shutdown for the dedicated browser), whether to preopen a blank tab on session allocation (default on; when off, new sessions skip the preopened blank tab and the client's first action creates the tab and joins its group — everyday Chrome extension mode only), and data directory.
 
 ## `Cdproxy Connector` Extension Permissions
 

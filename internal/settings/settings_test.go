@@ -378,6 +378,42 @@ func TestAdminWebEnabledToggle(t *testing.T) {
 	}
 }
 
+func TestPreopenBlankTabMissingKeyDefaultsTrue(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"disconnect_reap_seconds":30}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st := NewStore(path)
+	if !st.Get().PreopenBlankTab {
+		t.Fatal("旧版 settings.json 缺 preopen_blank_tab 键时应加载默认 true")
+	}
+}
+func TestPreopenBlankTabDefaultAndUpdate(t *testing.T) {
+	st, path := newStore(t)
+	if !st.Get().PreopenBlankTab {
+		t.Fatal("preopen_blank_tab 默认应为开（保持现状）")
+	}
+	up, err := st.Update(map[string]any{"preopen_blank_tab": false})
+	if err != nil {
+		t.Fatalf("关闭 preopen_blank_tab 失败: %v", err)
+	}
+	if up.PreopenBlankTab {
+		t.Fatal("Update 后 preopen_blank_tab 应为关")
+	}
+	if NewStore(path).Get().PreopenBlankTab {
+		t.Fatal("preopen_blank_tab=false 应持久化并在重载后保持")
+	}
+	up, err = st.Update(map[string]any{"preopen_blank_tab": true})
+	if err != nil || !up.PreopenBlankTab {
+		t.Fatalf("重新开启 preopen_blank_tab 失败: up=%+v err=%v", up, err)
+	}
+	// 非布尔值忽略且不报错（沿用其他布尔开关的宽松校验语义）
+	up, err = st.Update(map[string]any{"preopen_blank_tab": "no"})
+	if err != nil || !up.PreopenBlankTab {
+		t.Fatalf("非布尔值应被忽略: up=%+v err=%v", up, err)
+	}
+}
+
 func TestGroupPrefixDefaultAndUpdate(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	st := NewStore(path)

@@ -536,6 +536,12 @@ func (st *State) UnbindDsSession(dsSessionID string) {
 	delete(st.sidTarget, dsSessionID)
 }
 
+// NextBareID 分配一个不登记 pending 的下游命令 id（代理自发的单向命令用）。
+// 响应到达时 TakePending 未命中即按未知响应丢弃，不会串扰或回传上游。
+func (st *State) NextBareID() int64 {
+	return st.nextID.Add(1)
+}
+
 // NextDsID 登记一条上游命令，返回重映射后的下游 id。
 func (st *State) NextDsID(sess *Session, upID int64, hasUpID bool, tag, method string) int64 {
 	dsID := st.nextID.Add(1)
