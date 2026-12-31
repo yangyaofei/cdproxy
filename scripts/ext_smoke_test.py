@@ -16,7 +16,7 @@ T0 会把 downstream_mode 切到 extension（走 Admin 同款 PUT /settings 路�
      preopen_blank_tab 决定 T1/T2 分支：true=预开空白 tab；false=零预开）
   T1 alloc 后隔离（preopen_blank_tab=true 各 1 个预开 tab；false 各 0 tab）
   T2 各自 createTarget 后仍隔离（true 各 2 个；false 各 1 个，归组就绪无竞态）
-  T3 attach + Runtime.evaluate 全链路（6*7=42）
+  T3 attach + Runtime.evaluate 全链路（6*7=42）+ 后台 tab document.hasFocus() 为 True
   T4 越权 closeTarget 被拒（error 响应）
   T5 release 后名下 tab 被关（宿主浏览器里真的关掉）
   T6 Browser.close 被拦截（宿主是用户浏览器，绝不许代理会话杀死）
@@ -200,6 +200,14 @@ async def main() -> int:
             ca.events.append(msg)
         assert got == 42, f"T3 失败: eval 返回 {got}"
         print("T3 ✓ attach + 带 sessionId 的 Runtime.evaluate 全链路（6*7=42）")
+        # 后台会话 tab 页内 document.hasFocus() 也应为真（虚拟焦点仿真生效）
+        focus = await ca.session_call(
+            sid, "Runtime.evaluate",
+            {"expression": "document.hasFocus()", "returnByValue": True},
+        )
+        focused = focus.get("result", {}).get("result", {}).get("value")
+        assert focused is True, f"T3 失败: document.hasFocus() 返回 {focused!r}（期望 True）"
+        print("T3 ✓ 后台会话 tab document.hasFocus() 为 True")
 
         # T4 越权 closeTarget 被拒
         foreign = next(iter(tb))
