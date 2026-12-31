@@ -62,11 +62,14 @@ func (p *Proxy) focusIfPageTarget(dsSid string, targetInfo any) {
 	}
 }
 
-// bindAttachResponse 触发点②：Target.attachToTarget 响应拿到下游 sessionId 后，
-// 绑定归属并开启焦点仿真。
-func (p *Proxy) bindAttachResponse(sess *state.Session, dsSid string) {
+// bindAttachResponse 触发点②：attach 响应拿到下游 sessionId 后绑定归属；
+// 仅当上游方法是 Target.attachToTarget（page 级会话）时开启焦点仿真，
+// Target.attachToBrowserTarget（browser 级会话）只绑定不发送页面级仿真。
+func (p *Proxy) bindAttachResponse(sess *state.Session, dsSid, method string) {
 	p.st.BindDsSession(sess, dsSid, "")
-	p.enableVirtualFocus(dsSid)
+	if method == "Target.attachToTarget" {
+		p.enableVirtualFocus(dsSid)
+	}
 }
 
 // bindAttachedTarget 绑定 Target.attachedToTarget 的子会话归属，page 型时开启焦点仿真。

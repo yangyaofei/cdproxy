@@ -480,7 +480,7 @@ func (p *Proxy) AllocSession(name, explicitSource string) (string, error) {
 	if preopen {
 		// 仅全新（或改绑）会话预开后台 tab；复用路径沿用既有 tab（避免每次 launch 泄漏一个）
 		p.preopenSessionTab(sess, name, mode, cfg)
-		p.scheduleReap(sess, p.store.Get().AllocReapSeconds)
+		p.scheduleReap(sess, cfg.AllocReapSeconds)
 	}
 	return fmt.Sprintf("ws://127.0.0.1:%d/cdp/%s", p.wsPort, sess.Token), nil
 }
@@ -1548,7 +1548,7 @@ func (p *Proxy) onDsResponse(msg map[string]any) {
 		}
 	case "attach":
 		if sid, _ := result["sessionId"].(string); sid != "" {
-			p.bindAttachResponse(entry.Sess, sid)
+			p.bindAttachResponse(entry.Sess, sid, entry.Method)
 		}
 	case "gettargets":
 		if infos, ok := result["targetInfos"].([]any); ok {

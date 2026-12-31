@@ -138,6 +138,28 @@ func TestVirtualFocus_AttachResponseTriggersFocusEmulation(t *testing.T) {
 	}
 }
 
+func TestVirtualFocus_AttachToBrowserTargetResponseBindsWithoutFocusEmulation(t *testing.T) {
+	p, name, upRx, cleanup := newTestProxyWithUpstream(t, dsExtension)
+	defer cleanup()
+	fd := attachFakeDownstream(t, p, dsExtension)
+	sess := p.st.FindByName(name)
+
+	dsID := p.st.NextDsID(sess, 6, true, "attach", "Target.attachToBrowserTarget")
+	p.onDsResponse(map[string]any{
+		"id":     float64(dsID),
+		"result": map[string]any{"sessionId": "E_BROWSER"},
+	})
+
+	if got := p.st.SessionOfDs("E_BROWSER"); got == nil || got != sess {
+		t.Fatalf("browser 级会话应绑定到本会话，实际 %v", got)
+	}
+	assertNoDownstreamMessage(t, fd, 150*time.Millisecond)
+	ev := readEvent(t, upRx)
+	if ev["id"] != float64(6) {
+		t.Fatalf("上游应收到原始 id=6 的 attachToBrowserTarget 响应，实际 %v", ev)
+	}
+}
+
 func TestVirtualFocus_RootAttachedToTargetPageTriggersFocusEmulation(t *testing.T) {
 	p, name, upRx, cleanup := newTestProxyWithUpstream(t, dsExtension)
 	defer cleanup()
